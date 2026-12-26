@@ -1,0 +1,16 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": ["TEAMID.com.stridestreak.app"],
+        "components": [
+          {
+            "/": "/c/*",
+            "comment": "Matches StrideStreak challenge invite deep links"
+          }
+        ]
+      }
+    ]
+  }
+}

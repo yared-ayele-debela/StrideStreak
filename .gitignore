@@ -1,0 +1,21 @@
+# Local environment and credentials
+**/.env
+**/.env.*
+!**/.env.example
+**/*firebase*credentials*.json
+
+# Generated build and dependency artifacts
+**/build/
+**/.dart_tool/
+**/vendor/
+**/node_modules/
+**/.phpunit.cache/
+**/.phpunit.result.cache
+**/coverage/
+
+# Local databases, uploads, logs, and generated Laravel cache
+backend/database/*.sqlite
+backend/storage/app/public/
+backend/storage/framework/
+backend/storage/logs/
+backend/bootstrap/cache/*.php

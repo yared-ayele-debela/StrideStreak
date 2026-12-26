@@ -1,0 +1,47 @@
+<svg width="800" height="440" viewBox="0 0 800 440" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect width="800" height="440" fill="#E8F4EC"/>
+  <!-- Park & water zones -->
+  <path d="M0 0H310L260 155L130 185L0 130V0Z" fill="#D2EBD9"/>
+  <path d="M510 245L800 190V440H465L510 245Z" fill="#D2EBD9"/>
+  <path d="M575 0H800V135C730 150 670 115 620 95C575 77 560 35 575 0Z" fill="#CFEAF8"/>
+  <ellipse cx="145" cy="340" rx="110" ry="62" fill="#CFEAF8"/>
+
+  <!-- Subtle street grid -->
+  <g stroke="#FFFFFF" stroke-width="10" stroke-linecap="round">
+    <path d="M-20 95L820 65"/>
+    <path d="M-20 225L820 195"/>
+    <path d="M-20 355L820 315"/>
+    <path d="M125 -20L175 460"/>
+    <path d="M335 -20L370 460"/>
+    <path d="M545 -20L520 460"/>
+    <path d="M700 -20L725 460"/>
+  </g>
+  <g stroke="#DCE8E1" stroke-width="4" stroke-linecap="round">
+    <path d="M40 160L480 135"/>
+    <path d="M240 -20L270 460"/>
+    <path d="M445 60L425 410"/>
+    <path d="M620 120L640 420"/>
+  </g>
+
+  <!-- Walking route shadow -->
+  <path d="M128 318C152 260 196 226 248 232C302 238 308 168 358 148C414 126 446 196 508 184C562 174 584 112 652 122C678 126 694 146 704 170"
+        stroke="#46A302" stroke-opacity="0.28" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Walking route line -->
+  <path d="M128 318C152 260 196 226 248 232C302 238 308 168 358 148C414 126 446 196 508 184C562 174 584 112 652 122C678 126 694 146 704 170"
+        stroke="#58CC02" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Dashed highlight along route -->
+  <path d="M128 318C152 260 196 226 248 232C302 238 308 168 358 148C414 126 446 196 508 184C562 174 584 112 652 122C678 126 694 146 704 170"
+        stroke="#FFFFFF" stroke-opacity="0.65" stroke-width="3" stroke-linecap="round" stroke-dasharray="10 14"/>
+
+  <!-- Mid-route kilometer checkpoints -->
+  <circle cx="358" cy="148" r="9" fill="#FFFFFF" stroke="#1CB0F6" stroke-width="4"/>
+  <circle cx="508" cy="184" r="9" fill="#FFFFFF" stroke="#1CB0F6" stroke-width="4"/>
+
+  <!-- Start marker -->
+  <circle cx="128" cy="318" r="22" fill="#58CC02" fill-opacity="0.22"/>
+  <circle cx="128" cy="318" r="12" fill="#58CC02" stroke="#FFFFFF" stroke-width="4"/>
+
+  <!-- Finish marker -->
+  <circle cx="704" cy="170" r="24" fill="#FF9600" fill-opacity="0.24"/>
+  <circle cx="704" cy="170" r="13" fill="#FF9600" stroke="#FFFFFF" stroke-width="4"/>
+</svg>
