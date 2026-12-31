@@ -38,7 +38,6 @@ class ApiClient {
         responseType: ResponseType.json,
         headers: <String, dynamic>{
           'Accept': 'application/json',
-          'Content-Type': 'application/json',
           'X-App-Version': config.appVersion,
           'X-Platform': config.platformName,
         },

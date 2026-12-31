@@ -307,57 +307,6 @@ class _WalkRecordingScreenState extends ConsumerState<WalkRecordingScreen> {
                           ),
                         ),
                         const Spacer(),
-                        // Debug simulator toggle
-                        Material(
-                          color: colors.background.withValues(alpha: 0.94),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: AppRadius.fullBorderRadius,
-                            side: BorderSide(
-                              color: recorder.useSimulator
-                                  ? colors.skyBlue
-                                  : colors.border,
-                              width: AppSizes.borderWidth,
-                            ),
-                          ),
-                          child: InkWell(
-                            borderRadius: AppRadius.fullBorderRadius,
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              ref
-                                  .read(walkRecorderProvider.notifier)
-                                  .setUseSimulator(!recorder.useSimulator);
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.sm,
-                                vertical: AppSpacing.xs,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.science_rounded,
-                                    size: 16,
-                                    color: recorder.useSimulator
-                                        ? colors.skyBlue
-                                        : colors.textMuted,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    recorder.useSimulator ? 'Sim' : 'GPS',
-                                    style: textTheme.labelMedium?.copyWith(
-                                      fontSize: 12,
-                                      color: recorder.useSimulator
-                                          ? colors.skyBlue
-                                          : colors.textPrimary,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                     if (recorder.droppedPointsCount > 0) ...[

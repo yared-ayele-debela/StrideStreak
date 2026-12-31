@@ -1,7 +1,7 @@
 <?php
 
 return [
-    'paths' => ['api/*', 'broadcasting/auth', 'c/*'],
+    'paths' => ['api/*', 'broadcasting/auth', 'c/*', 'media/*'],
 
     'allowed_methods' => ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
 

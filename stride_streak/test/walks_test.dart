@@ -183,10 +183,12 @@ void main() {
       expect(find.text('Start a Walk'), findsOneWidget);
       expect(find.text('START'), findsOneWidget);
 
-      // Enable Desk Simulator toggle so we can test without real GPS hardware
-      await tester.tap(find.text('Sim OFF'));
+      // Enable simulator programmatically via controller for headless test
+      final element = tester.element(find.byType(StrideStreakApp));
+      ProviderScope.containerOf(element)
+          .read(walkRecorderProvider.notifier)
+          .setUseSimulator(true);
       await pumpFor(tester, const Duration(milliseconds: 250));
-      expect(find.text('Sim ON'), findsOneWidget);
 
       // Start walk -> opens full-screen recording map
       await tester.tap(find.text('START'));

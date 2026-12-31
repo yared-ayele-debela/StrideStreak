@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/mock/mock_data.dart';
@@ -13,6 +14,7 @@ class AvatarFlameBadge extends StatelessWidget {
     required this.streakDays,
     this.accent = FriendAccent.primary,
     this.imageBytes,
+    this.imageUrl,
     this.size = AppSizes.avatarSm,
     this.showStreakCount = true,
   });
@@ -21,6 +23,7 @@ class AvatarFlameBadge extends StatelessWidget {
   final int streakDays;
   final FriendAccent accent;
   final Uint8List? imageBytes;
+  final String? imageUrl;
   final double size;
   final bool showStreakCount;
 
@@ -70,16 +73,43 @@ class AvatarFlameBadge extends StatelessWidget {
                         height: size,
                         fit: BoxFit.cover,
                       )
-                    : Center(
-                        child: Text(
-                          initial.isEmpty ? '?' : initial[0].toUpperCase(),
-                          style: textTheme.titleMedium?.copyWith(
-                            color: accentColor,
-                            fontSize: size * 0.42,
-                            fontWeight: FontWeight.w800,
+                    : (imageUrl != null && imageUrl!.isNotEmpty)
+                        ? CachedNetworkImage(
+                            imageUrl: imageUrl!,
+                            width: size,
+                            height: size,
+                            fit: BoxFit.cover,
+                            placeholder: (_, _) => Center(
+                              child: Text(
+                                initial.isEmpty ? '?' : initial[0].toUpperCase(),
+                                style: textTheme.titleMedium?.copyWith(
+                                  color: accentColor,
+                                  fontSize: size * 0.42,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            errorWidget: (_, _, _) => Center(
+                              child: Text(
+                                initial.isEmpty ? '?' : initial[0].toUpperCase(),
+                                style: textTheme.titleMedium?.copyWith(
+                                  color: accentColor,
+                                  fontSize: size * 0.42,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          )
+                        : Center(
+                            child: Text(
+                              initial.isEmpty ? '?' : initial[0].toUpperCase(),
+                              style: textTheme.titleMedium?.copyWith(
+                                color: accentColor,
+                                fontSize: size * 0.42,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
               ),
             ),
             if (streakDays > 0)

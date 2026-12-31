@@ -7,7 +7,6 @@ import '../../../../core/theme/theme.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../data/share_card_exporter.dart';
 import '../../domain/share_card_models.dart';
-import '../widgets/share_milestone_sheet.dart';
 import '../widgets/streak_card_widget.dart';
 
 /// Share Card preview screen with theme carousel (PageView + dots + scale-up),
@@ -108,72 +107,6 @@ class _ShareCardPreviewScreenState
     }
   }
 
-  void _openMilestoneDebugPicker() {
-    HapticFeedback.mediumImpact();
-    final colors = context.appColors;
-    final textTheme = Theme.of(context).textTheme;
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: colors.background,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.card),
-        ),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Trigger Milestone Sheet',
-                  textAlign: TextAlign.center,
-                  style: textTheme.headlineSmall,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Preview the "Share your milestone" celebration sheet for 7, 30, or 100 days.',
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodySmall,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xs,
-                  alignment: WrapAlignment.center,
-                  children: kShareableMilestones.map((days) {
-                    return ActionChip(
-                      label: Text('$days Days'),
-                      avatar: Icon(
-                        Icons.local_fire_department_rounded,
-                        size: 16,
-                        color: colors.streakOrange,
-                      ),
-                      onPressed: () {
-                        Navigator.of(sheetContext).pop();
-                        showShareMilestoneSheet(
-                          context,
-                          milestoneDays: days,
-                          onShareNow: () {
-                            setState(() => _streakDays = days);
-                          },
-                        );
-                      },
-                    );
-                  }).toList(),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -183,16 +116,6 @@ class _ShareCardPreviewScreenState
     return Scaffold(
       appBar: AppBar(
         title: const Text('Share Streak Card'),
-        actions: [
-          IconButton(
-            tooltip: 'Trigger milestone sheet',
-            onPressed: _openMilestoneDebugPicker,
-            icon: Icon(
-              Icons.auto_awesome_rounded,
-              color: colors.streakOrange,
-            ),
-          ),
-        ],
       ),
       body: Stack(
         children: [

@@ -285,6 +285,8 @@ class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
                           child: PostPhotoView(
                             photoTheme: PostPhotoTheme
                                 .values[index % PostPhotoTheme.values.length],
+                            photoBytes: post.photoBytes,
+                            imageUrl: post.imageUrl,
                             aspectRatio: 1,
                             borderRadius: AppRadius.inputBorderRadius,
                           ),

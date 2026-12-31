@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -78,104 +77,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     }
   }
 
-  void _openDebugStateSheet(FeedViewMode currentMode) {
-    HapticFeedback.mediumImpact();
-    final colors = context.appColors;
-    final textTheme = Theme.of(context).textTheme;
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: colors.background,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.card),
-        ),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.sm,
-              AppSpacing.lg,
-              AppSpacing.lg,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: AppSizes.avatarSm,
-                    height: AppSpacing.xxs,
-                    decoration: BoxDecoration(
-                      color: colors.border,
-                      borderRadius: AppRadius.fullBorderRadius,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  'Debug Feed State',
-                  style: textTheme.headlineSmall,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Preview skeleton loading, empty feed, or error retry states.',
-                  style: textTheme.bodySmall,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xs,
-                  alignment: WrapAlignment.center,
-                  children: FeedViewMode.values.map((mode) {
-                    final selected = mode == currentMode;
-                    return ChoiceChip(
-                      label: Text(_modeLabel(mode)),
-                      selected: selected,
-                      selectedColor: colors.skyBlue.withValues(alpha: 0.18),
-                      side: BorderSide(
-                        color: selected ? colors.skyBlue : colors.border,
-                        width: AppSizes.borderWidth,
-                      ),
-                      labelStyle: textTheme.labelMedium?.copyWith(
-                        color: selected ? colors.skyBlue : colors.textPrimary,
-                        fontWeight: FontWeight.w800,
-                      ),
-                      onSelected: (_) {
-                        HapticFeedback.selectionClick();
-                        Navigator.of(sheetContext).pop();
-                        ref
-                            .read(feedControllerProvider.notifier)
-                            .setViewMode(mode);
-                      },
-                    );
-                  }).toList(),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  String _modeLabel(FeedViewMode mode) {
-    switch (mode) {
-      case FeedViewMode.normal:
-        return 'Normal';
-      case FeedViewMode.loading:
-        return 'Skeletons';
-      case FeedViewMode.empty:
-        return 'Empty';
-      case FeedViewMode.error:
-        return 'Error';
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -191,17 +92,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Feed'),
-        actions: [
-          IconButton(
-            tooltip: 'Switch feed debug state',
-            onPressed: () => _openDebugStateSheet(tabState.viewMode),
-            icon: Icon(
-              Icons.tune_rounded,
-              size: AppSizes.iconSm,
-              color: colors.textMuted,
-            ),
-          ),
-        ],
       ),
       floatingActionButton: FeedFab(
         onPressed: () => context.push(AppRoutes.createPost),

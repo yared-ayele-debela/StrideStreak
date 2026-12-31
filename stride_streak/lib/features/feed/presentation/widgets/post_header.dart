@@ -34,6 +34,7 @@ class PostHeader extends StatelessWidget {
           initial: post.authorInitial,
           streakDays: post.authorStreak,
           accent: post.authorAccent,
+          imageUrl: post.authorAvatarUrl,
         ),
         const SizedBox(width: AppSpacing.sm),
         Expanded(

@@ -53,12 +53,6 @@ class _LocationPermissionScreenState
     }
   }
 
-  void _useDeskSimulator() {
-    HapticFeedback.selectionClick();
-    ref.read(walkRecorderProvider.notifier).setUseSimulator(true);
-    _closeWithResult(true);
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -201,18 +195,6 @@ class _LocationPermissionScreenState
                       onPressed: needsSettings
                           ? () => _openSettings(status)
                           : _requestPermission,
-                    ),
-                    const SizedBox(height: AppSpacing.xs),
-                    SecondaryButton(
-                      label: 'Test at desk with Simulator',
-                      uppercase: false,
-                      height: 48,
-                      icon: Icon(
-                        Icons.science_outlined,
-                        color: colors.skyBlue,
-                        size: AppSizes.iconSm,
-                      ),
-                      onPressed: _useDeskSimulator,
                     ),
                     TextButton(
                       onPressed: () => _closeWithResult(false),

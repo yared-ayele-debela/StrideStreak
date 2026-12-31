@@ -209,10 +209,12 @@ void main() {
       await tester.pageBack();
       await pumpFor(tester, const Duration(milliseconds: 450));
 
-      // Debug state -> Empty -> Find friends switches to Discover
-      await tester.tap(find.byTooltip('Switch feed debug state'));
-      await pumpFor(tester, const Duration(milliseconds: 350));
-      await tester.tap(find.text('Empty'));
+      // Empty state -> Find friends switches to Discover
+      final element = tester.element(find.byType(StrideStreakApp));
+      final container = ProviderScope.containerOf(element);
+      container
+          .read(feedControllerProvider.notifier)
+          .setViewMode(FeedViewMode.empty);
       await pumpFor(tester, const Duration(milliseconds: 350));
 
       expect(find.text('Follow friends to see their walks'), findsOneWidget);
@@ -220,17 +222,17 @@ void main() {
       await pumpFor(tester, const Duration(milliseconds: 500));
       expect(find.text('Elena Rossi'), findsWidgets);
 
-      // Debug state -> Skeletons
-      await tester.tap(find.byTooltip('Switch feed debug state'));
-      await pumpFor(tester, const Duration(milliseconds: 350));
-      await tester.tap(find.text('Skeletons'));
+      // Skeletons state
+      container
+          .read(feedControllerProvider.notifier)
+          .setViewMode(FeedViewMode.loading);
       await pumpFor(tester, const Duration(milliseconds: 350));
       expect(find.byType(FeedSkeletonList), findsOneWidget);
 
-      // Debug state -> Error -> Retry restores feed
-      await tester.tap(find.byTooltip('Switch feed debug state'));
-      await pumpFor(tester, const Duration(milliseconds: 350));
-      await tester.tap(find.text('Error'));
+      // Error state -> Retry restores feed
+      container
+          .read(feedControllerProvider.notifier)
+          .setViewMode(FeedViewMode.error);
       await pumpFor(tester, const Duration(milliseconds: 350));
       expect(find.text('Feed took a breather'), findsOneWidget);
 

@@ -2,9 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
-import '../../../../core/router/app_routes.dart';
 import '../../../../core/theme/theme.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../../feed/domain/feed_models.dart';
@@ -38,13 +36,6 @@ class BadgesScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Badges'),
-        actions: [
-          IconButton(
-            tooltip: 'Preview badge unlock',
-            onPressed: () => context.push(AppRoutes.badgeUnlock),
-            icon: Icon(Icons.auto_awesome_rounded, color: colors.goldLip),
-          ),
-        ],
       ),
       body: SafeArea(
         child: Center(

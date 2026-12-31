@@ -1,5 +1,6 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../../core/theme/theme.dart';
 import '../../../../core/widgets/widgets.dart';
@@ -100,7 +101,7 @@ class CreatePostPhotoPicker extends StatelessWidget {
                 ),
                 const SizedBox(height: AppSpacing.xxs),
                 Text(
-                  'Pick from gallery, snap a photo, or choose a scene below',
+                  'Pick from gallery or snap a photo to share',
                   textAlign: TextAlign.center,
                   style: textTheme.bodySmall,
                 ),
@@ -138,44 +139,6 @@ class CreatePostPhotoPicker extends StatelessWidget {
               ),
             ),
           ],
-        ),
-        const SizedBox(height: AppSpacing.sm),
-        Text(
-          'Or quick-pick a mock trail scene',
-          style: textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: AppSpacing.xs),
-        SizedBox(
-          height: 36,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: PostPhotoTheme.values.length,
-            separatorBuilder: (_, _) => const SizedBox(width: AppSpacing.xs),
-            itemBuilder: (context, index) {
-              final theme = PostPhotoTheme.values[index];
-              final isSelected =
-                  hasSelectedPhoto && photoBytes == null && selectedTheme == theme;
-              return ChoiceChip(
-                label: Text(_themeLabel(theme)),
-                selected: isSelected,
-                selectedColor: colors.primary.withValues(alpha: 0.16),
-                side: BorderSide(
-                  color: isSelected ? colors.primary : colors.border,
-                  width: AppSizes.borderWidth,
-                ),
-                labelStyle: textTheme.labelMedium?.copyWith(
-                  color: isSelected ? colors.primary : colors.textPrimary,
-                  fontWeight: FontWeight.w800,
-                ),
-                onSelected: enabled
-                    ? (_) {
-                        HapticFeedback.selectionClick();
-                        onSelectPresetTheme(theme);
-                      }
-                    : null,
-              );
-            },
-          ),
         ),
       ],
     );

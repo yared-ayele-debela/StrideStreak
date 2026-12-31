@@ -318,7 +318,6 @@ class RemoteFeedApiRepository implements FeedApiRepository {
       final res = await _api.post<Map<String, dynamic>>(
         '/posts',
         data: formData,
-        options: Options(contentType: Headers.multipartFormDataContentType),
         onSendProgress: onSendProgress,
         cancelToken: cancelToken,
       );

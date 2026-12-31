@@ -8,6 +8,7 @@ import '../../../../core/mock/mock_data.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../core/theme/theme.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../auth/presentation/auth_controller.dart';
 import '../../../cheers/presentation/providers/cheers_controller.dart';
 import '../../../feed/domain/feed_models.dart';
 import '../../../feed/presentation/providers/feed_controller.dart';
@@ -16,104 +17,19 @@ import '../../../home/presentation/home_controller.dart';
 import '../../../onboarding/presentation/widgets/onboarding_illustrations.dart';
 import '../../../profile_setup/presentation/profile_setup_controller.dart';
 import '../../../search/presentation/providers/social_graph_controller.dart';
-import '../../../share_card/presentation/widgets/share_milestone_sheet.dart';
 import '../widgets/profile_stats_row.dart';
 
 /// My Profile tab with avatar, name, bio, big flame streak banner, counting-up
 /// stats row, badge shelf preview, 3-column posts grid, Edit Profile button,
-/// social/feature shortcuts, and a debug menu for Private Profile & Badge Unlock.
+/// and social/feature shortcuts.
 class MyProfileScreen extends ConsumerWidget {
   const MyProfileScreen({super.key});
-
-  void _openDebugMenu(BuildContext context, WidgetRef ref) {
-    HapticFeedback.mediumImpact();
-    final colors = context.appColors;
-    final textTheme = Theme.of(context).textTheme;
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: colors.background,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.card),
-        ),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Profile Debug Previews',
-                  textAlign: TextAlign.center,
-                  style: textTheme.headlineSmall,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                PrimaryButton(
-                  label: 'Preview Badge Unlock',
-                  backgroundColor: colors.gold,
-                  lipColor: colors.goldLip,
-                  icon: Icon(
-                    Icons.workspace_premium_rounded,
-                    color: colors.onBrand,
-                    size: AppSizes.iconSm,
-                  ),
-                  onPressed: () {
-                    Navigator.of(sheetContext).pop();
-                    context.push(AppRoutes.badgeUnlock);
-                  },
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                SecondaryButton(
-                  label: 'Preview Private Profile',
-                  uppercase: false,
-                  icon: Icon(
-                    Icons.lock_rounded,
-                    color: colors.skyBlue,
-                    size: AppSizes.iconSm,
-                  ),
-                  onPressed: () {
-                    Navigator.of(sheetContext).pop();
-                    context.push(
-                      AppRoutes.userProfilePath('u_elena', forcePrivate: true),
-                    );
-                  },
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                SecondaryButton(
-                  label: 'Trigger 30-Day Milestone Sheet',
-                  uppercase: false,
-                  icon: Icon(
-                    Icons.local_fire_department_rounded,
-                    color: colors.streakOrange,
-                    size: AppSizes.iconSm,
-                  ),
-                  onPressed: () {
-                    Navigator.of(sheetContext).pop();
-                    showShareMilestoneSheet(
-                      context,
-                      milestoneDays: 30,
-                      onShareNow: () => context.push(
-                        AppRoutes.shareCardPath(streakDays: 30),
-                      ),
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
+    final authUser = ref.watch(authControllerProvider).value?.user;
     final profile = ref.watch(profileSetupProvider);
     final home = ref.watch(homeControllerProvider);
     final graph = ref.watch(socialGraphProvider);
@@ -149,11 +65,6 @@ class MyProfileScreen extends ConsumerWidget {
             onPressed: () => context.push(AppRoutes.settings),
             icon: const Icon(Icons.settings_outlined),
           ),
-          IconButton(
-            tooltip: 'Debug profile previews',
-            onPressed: () => _openDebugMenu(context, ref),
-            icon: Icon(Icons.tune_rounded, color: colors.textMuted),
-          ),
         ],
       ),
       body: SafeArea(
@@ -178,6 +89,7 @@ class MyProfileScreen extends ConsumerWidget {
                               AvatarView(
                                 size: 76,
                                 imageBytes: profile.avatarBytes,
+                                imageUrl: authUser?.avatarUrl,
                                 username: displayName,
                                 heroTag: null,
                               ),
@@ -458,6 +370,7 @@ class MyProfileScreen extends ConsumerWidget {
                           photoTheme: PostPhotoTheme
                               .values[index % PostPhotoTheme.values.length],
                           photoBytes: post.photoBytes,
+                          imageUrl: post.imageUrl,
                           aspectRatio: 1,
                           borderRadius: AppRadius.inputBorderRadius,
                         ),

@@ -12,6 +12,7 @@ import '../../../core/mock/mock_data.dart';
 import '../../../core/router/app_routes.dart';
 import '../../../core/theme/theme.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../auth/presentation/auth_controller.dart';
 import '../../onboarding/presentation/widgets/onboarding_illustrations.dart';
 import '../../profile_setup/presentation/profile_setup_controller.dart';
 import '../../steps/presentation/sync_status_provider.dart';
@@ -51,138 +52,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (hour < 12) return 'Good morning';
     if (hour < 17) return 'Good afternoon';
     return 'Good evening';
-  }
-
-  void _openDebugSwitcher(HomeViewState currentState) {
-    HapticFeedback.mediumImpact();
-    final colors = context.appColors;
-    final textTheme = Theme.of(context).textTheme;
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: colors.background,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.card),
-        ),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              AppSpacing.lg,
-              AppSpacing.sm,
-              AppSpacing.lg,
-              AppSpacing.lg,
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Center(
-                  child: Container(
-                    width: AppSizes.avatarSm,
-                    height: AppSpacing.xxs,
-                    decoration: BoxDecoration(
-                      color: colors.border,
-                      borderRadius: AppRadius.fullBorderRadius,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  'Debug Home State',
-                  style: textTheme.headlineSmall,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Switch UI states or preview Streak Detail and Celebration screens.',
-                  style: textTheme.bodySmall,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xs,
-                  children: HomeViewState.values.map((stateOption) {
-                    final selected = stateOption == currentState;
-                    return ChoiceChip(
-                      label: Text(_stateLabel(stateOption)),
-                      selected: selected,
-                      selectedColor: colors.primary.withValues(alpha: 0.18),
-                      side: BorderSide(
-                        color: selected ? colors.primary : colors.border,
-                        width: AppSizes.borderWidth,
-                      ),
-                      labelStyle: textTheme.labelMedium?.copyWith(
-                        color: selected ? colors.primary : colors.textPrimary,
-                        fontWeight: FontWeight.w800,
-                      ),
-                      onSelected: (_) {
-                        HapticFeedback.selectionClick();
-                        Navigator.of(sheetContext).pop();
-                        ref
-                            .read(homeControllerProvider.notifier)
-                            .setViewState(stateOption);
-                      },
-                    );
-                  }).toList(),
-                ),
-                const SizedBox(height: AppSpacing.lg),
-                Row(
-                  children: [
-                    Expanded(
-                      child: SecondaryButton(
-                        label: 'Streak Detail',
-                        uppercase: false,
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          context.push(AppRoutes.streakDetail);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: AppSpacing.sm),
-                    Expanded(
-                      child: PrimaryButton(
-                        label: 'Celebration',
-                        backgroundColor: colors.streakOrange,
-                        lipColor: colors.streakOrangeLip,
-                        onPressed: () {
-                          Navigator.of(sheetContext).pop();
-                          ref
-                              .read(homeControllerProvider.notifier)
-                              .setViewState(HomeViewState.goalReached);
-                          context.push(AppRoutes.celebration);
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  String _stateLabel(HomeViewState state) {
-    switch (state) {
-      case HomeViewState.notStarted:
-        return 'Not started';
-      case HomeViewState.inProgress:
-        return 'In progress';
-      case HomeViewState.goalReached:
-        return 'Goal reached';
-      case HomeViewState.streakAtRisk:
-        return 'Streak at risk';
-      case HomeViewState.loading:
-        return 'Loading';
-      case HomeViewState.error:
-        return 'Error';
-    }
   }
 
   @override
@@ -246,13 +115,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                         greeting: _greetingText(),
                         displayName: displayName,
                         avatarBytes: profileAvatarBytes,
+                        avatarUrl:
+                            ref.watch(authControllerProvider).value?.user?.avatarUrl,
                         streakCount: data.currentStreak,
                         onOpenStreakDetail: () {
                           HapticFeedback.lightImpact();
                           context.push(AppRoutes.streakDetail);
                         },
-                        onOpenDebugSwitcher: () =>
-                            _openDebugSwitcher(data.viewState),
                       ),
                       const SizedBox(height: AppSpacing.md),
                       if (data.viewState == HomeViewState.loading)
@@ -385,16 +254,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                               end: 0,
                               curve: Curves.easeOutCubic,
                             ),
-                        const SizedBox(height: AppSpacing.md),
-                        Center(
-                          child: Text(
-                            syncStatus.lastSyncedAt != null ||
-                                    syncStatus.status != SyncVisualState.idle
-                                ? syncStatus.labelAt(DateTime.now().toUtc())
-                                : 'Long-press header for debug states',
-                            style: textTheme.bodySmall,
+                        if (syncStatus.lastSyncedAt != null ||
+                            syncStatus.status != SyncVisualState.idle) ...[
+                          const SizedBox(height: AppSpacing.md),
+                          Center(
+                            child: Text(
+                              syncStatus.labelAt(DateTime.now().toUtc()),
+                              style: textTheme.bodySmall,
+                            ),
                           ),
-                        ),
+                        ],
                       ],
                     ],
                   ),
@@ -436,31 +305,29 @@ class _HomeHeader extends StatelessWidget {
     required this.greeting,
     required this.displayName,
     required this.avatarBytes,
+    this.avatarUrl,
     required this.streakCount,
     required this.onOpenStreakDetail,
-    required this.onOpenDebugSwitcher,
   });
 
   final String greeting;
   final String displayName;
   final Uint8List? avatarBytes;
+  final String? avatarUrl;
   final int streakCount;
   final VoidCallback onOpenStreakDetail;
-  final VoidCallback onOpenDebugSwitcher;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
 
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onLongPress: onOpenDebugSwitcher,
-      child: Row(
+    return Row(
         children: [
           AvatarView(
             size: AppSizes.avatarSm,
             imageBytes: avatarBytes,
+            imageUrl: avatarUrl,
             username: displayName,
           ),
           const SizedBox(width: AppSpacing.sm),
@@ -481,15 +348,6 @@ class _HomeHeader extends StatelessWidget {
                   style: textTheme.headlineSmall,
                 ),
               ],
-            ),
-          ),
-          IconButton(
-            tooltip: 'Switch debug state',
-            onPressed: onOpenDebugSwitcher,
-            icon: Icon(
-              Icons.tune_rounded,
-              size: AppSizes.iconSm,
-              color: colors.textMuted,
             ),
           ),
           Semantics(
@@ -547,8 +405,7 @@ class _HomeHeader extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
+      );
   }
 }
 

@@ -97,6 +97,7 @@ class FeedPost {
     required this.authorInitial,
     required this.authorStreak,
     required this.authorAccent,
+    this.authorAvatarUrl,
     required this.createdAt,
     required this.caption,
     this.visibility = PostVisibility.public,
@@ -130,6 +131,7 @@ class FeedPost {
   final String authorInitial;
   final int authorStreak;
   final FriendAccent authorAccent;
+  final String? authorAvatarUrl;
   final DateTime createdAt;
   final String caption;
   final PostVisibility visibility;
@@ -184,6 +186,7 @@ class FeedPost {
     String? authorInitial,
     int? authorStreak,
     FriendAccent? authorAccent,
+    String? authorAvatarUrl,
     DateTime? createdAt,
     String? caption,
     PostVisibility? visibility,
@@ -217,6 +220,7 @@ class FeedPost {
       authorInitial: authorInitial ?? this.authorInitial,
       authorStreak: authorStreak ?? this.authorStreak,
       authorAccent: authorAccent ?? this.authorAccent,
+      authorAvatarUrl: authorAvatarUrl ?? this.authorAvatarUrl,
       createdAt: createdAt ?? this.createdAt,
       caption: caption ?? this.caption,
       visibility: visibility ?? this.visibility,

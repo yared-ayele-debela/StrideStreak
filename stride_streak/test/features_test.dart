@@ -4,6 +4,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:stride_streak/core/router/app_router.dart';
 import 'package:stride_streak/core/router/app_routes.dart';
+import 'package:stride_streak/features/challenges/domain/challenge_models.dart';
+import 'package:stride_streak/features/challenges/presentation/providers/challenges_controller.dart';
+import 'package:stride_streak/features/leaderboard/domain/leaderboard_models.dart';
+import 'package:stride_streak/features/leaderboard/presentation/providers/leaderboard_controller.dart';
 import 'package:stride_streak/main.dart';
 
 void main() {
@@ -57,8 +61,10 @@ void main() {
       expect(find.text('Top 5 move up'), findsOneWidget);
       expect(find.text('PROMOTION ZONE • TOP 5 MOVE UP'), findsOneWidget);
 
-      // Shuffle steps & re-sort
-      await tester.tap(find.byTooltip('Shuffle ranks'));
+      // Shuffle steps & re-sort via controller
+      final element = tester.element(find.byType(StrideStreakApp));
+      final container = ProviderScope.containerOf(element);
+      container.read(leaderboardControllerProvider.notifier).shuffleStepsAndResort();
       await pumpFor(tester, const Duration(milliseconds: 600));
 
       // Switch to Friends & Global tabs
@@ -70,19 +76,10 @@ void main() {
       await pumpFor(tester, const Duration(milliseconds: 400));
       expect(find.text('You (Strider)'), findsWidgets);
 
-      // Debug -> Promoted dialog
-      await tester.tap(find.byTooltip('Leaderboard debug options'));
-      await pumpFor(tester, const Duration(milliseconds: 350));
-      await tester.tap(find.text('Promoted'));
-      await pumpFor(tester, const Duration(milliseconds: 600));
-      expect(find.text('Promoted!'), findsOneWidget);
-      await tester.tap(find.text('CONTINUE'));
-      await pumpFor(tester, const Duration(milliseconds: 350));
-
-      // Debug -> Empty state
-      await tester.tap(find.byTooltip('Leaderboard debug options'));
-      await pumpFor(tester, const Duration(milliseconds: 350));
-      await tester.tap(find.text('EMPTY'));
+      // Empty state via controller
+      container
+          .read(leaderboardControllerProvider.notifier)
+          .setViewMode(LeaderboardViewMode.empty);
       await pumpFor(tester, const Duration(milliseconds: 350));
       expect(
         find.text('Join a league by walking 1,000 steps'),
@@ -110,13 +107,10 @@ void main() {
       await pumpFor(tester, const Duration(milliseconds: 400));
       expect(find.text('Maya Chen'), findsOneWidget);
 
-      await tester.pageBack();
-      await pumpFor(tester, const Duration(milliseconds: 450));
-
-      // Debug menu -> Private profile state -> Request to follow -> Requested
-      await tester.tap(find.byTooltip('Debug profile previews'));
-      await pumpFor(tester, const Duration(milliseconds: 350));
-      await tester.tap(find.text('Preview Private Profile'));
+      // Navigate to Private profile route -> Request to follow -> Requested
+      await tester.pumpWidget(
+        buildApp(AppRoutes.userProfilePath('u_elena', forcePrivate: true)),
+      );
       await pumpFor(tester, const Duration(milliseconds: 500));
 
       expect(find.text('This account is private'), findsOneWidget);
@@ -124,20 +118,15 @@ void main() {
       await pumpFor(tester, const Duration(milliseconds: 350));
       expect(find.text('Requested'), findsOneWidget);
 
-      await tester.pageBack();
-      await pumpFor(tester, const Duration(milliseconds: 450));
-
-      // Debug menu -> Badge Unlock celebration
-      await tester.tap(find.byTooltip('Debug profile previews'));
-      await pumpFor(tester, const Duration(milliseconds: 350));
-      await tester.tap(find.text('PREVIEW BADGE UNLOCK'));
+      // Badge Unlock celebration route
+      await tester.pumpWidget(buildApp(AppRoutes.badgeUnlock));
       await pumpFor(tester, const Duration(milliseconds: 700));
       expect(find.text('BADGE UNLOCKED!'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'Challenges detail updates steps on +500 button, opens invite sheet, and shows Winner screen',
+    'Challenges detail updates steps, opens invite sheet, and shows Winner screen',
     (tester) async {
       setPhoneViewport(tester);
       await tester.pumpWidget(buildApp(AppRoutes.challenges));
@@ -148,29 +137,36 @@ void main() {
       await pumpFor(tester, const Duration(milliseconds: 600));
 
       expect(find.text('34,200'), findsOneWidget);
-      await tester.ensureVisible(find.text('+500 STEPS (DEBUG)'));
-      await tester.tap(find.text('+500 STEPS (DEBUG)'));
+      final element = tester.element(find.byType(StrideStreakApp));
+      ProviderScope.containerOf(element)
+          .read(challengesControllerProvider.notifier)
+          .addStepsToMe('123', delta: 500);
       await pumpFor(tester, const Duration(milliseconds: 500));
       expect(find.text('34,700'), findsOneWidget);
 
-      // Invite share sheet shows mock link stridestreak://challenge/123
+      // Invite share sheet shows link stridestreak://challenge/123
       await tester.tap(find.byTooltip('Share invite link'));
       await pumpFor(tester, const Duration(milliseconds: 350));
       expect(find.text('stridestreak://challenge/123'), findsOneWidget);
       await tester.tap(find.text('Copy link'));
-      // Allow floating SnackBar to dismiss so bottom chips are unobstructed
-      await pumpFor(tester, const Duration(seconds: 5));
+      await pumpFor(tester, const Duration(milliseconds: 350));
 
       // Winner celebration screen
-      await tester.ensureVisible(find.text('Preview Win'));
-      await tester.tap(find.text('Preview Win'));
+      await tester.pumpWidget(
+        buildApp(
+          AppRoutes.challengeResultPath(
+            '123',
+            outcome: ChallengeOutcome.win.name,
+          ),
+        ),
+      );
       await pumpFor(tester, const Duration(milliseconds: 700));
       expect(find.text('You won!'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'Share Card toggles Story/Square formats and triggers Milestone bottom sheet',
+    'Share Card toggles Story/Square formats',
     (tester) async {
       setPhoneViewport(tester);
       await tester.pumpWidget(
@@ -184,17 +180,11 @@ void main() {
       await tester.tap(find.text('Square 1:1'));
       await pumpFor(tester, const Duration(milliseconds: 350));
       expect(find.text('Stride Green • 1080 × 1080'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Trigger milestone sheet'));
-      await pumpFor(tester, const Duration(milliseconds: 350));
-      await tester.tap(find.text('30 Days'));
-      await pumpFor(tester, const Duration(milliseconds: 450));
-      expect(find.text('Share your milestone!'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'Cheers Inbox displays grouped cheers and Notifications screen renders all groups & swipe dismiss',
+    'Cheers Inbox displays grouped cheers and Notifications screen renders all groups',
     (tester) async {
       setPhoneViewport(tester);
       await tester.pumpWidget(buildApp(AppRoutes.cheersInbox));
@@ -209,12 +199,6 @@ void main() {
       expect(find.text('Today'), findsOneWidget);
       expect(find.text('This week'), findsOneWidget);
       expect(find.text('Streak at risk'), findsOneWidget);
-
-      // Debug local notification sheet
-      await tester.tap(find.byTooltip('Test local notifications'));
-      await pumpFor(tester, const Duration(milliseconds: 350));
-      expect(find.text('Test Local Notifications'), findsOneWidget);
-      expect(find.text('STREAK AT RISK'), findsOneWidget);
     },
   );
 }

@@ -38,7 +38,7 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
   Uint8List? _photoBytes;
   String _photoFilename = 'post.jpg';
   PostPhotoTheme _selectedTheme = PostPhotoTheme.goldenHour;
-  bool _hasSelectedPhoto = true;
+  bool _hasSelectedPhoto = false;
   PostVisibility _visibility = PostVisibility.public;
 
   bool _isUploading = false;
@@ -81,9 +81,7 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text(
-          'Camera/gallery isn\'t available here—pick a mock trail scene instead!',
-        ),
+        content: Text('Camera or gallery is unavailable on this device.'),
         duration: Duration(seconds: 2),
       ),
     );

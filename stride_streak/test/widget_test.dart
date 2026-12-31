@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:stride_streak/core/mock/mock_data.dart';
 import 'package:stride_streak/core/router/app_router.dart';
 import 'package:stride_streak/core/router/app_routes.dart';
+import 'package:stride_streak/features/home/presentation/home_controller.dart';
 import 'package:stride_streak/features/auth/data/auth_repository.dart';
 import 'package:stride_streak/main.dart';
 
@@ -183,20 +185,22 @@ void main() {
       expect(find.text('1 of 2 freezes available'), findsOneWidget);
       expect(find.text('Today\'s challenge'), findsOneWidget);
 
-      // Open debug switcher -> Streak at risk
-      await tester.tap(find.byTooltip('Switch debug state'));
-      await pumpFor(tester, const Duration(milliseconds: 350));
-      await tester.tap(find.text('Streak at risk'));
+      // Switch to Streak at risk via controller
+      final element = tester.element(find.byType(StrideStreakApp));
+      final container = ProviderScope.containerOf(element);
+      container
+          .read(homeControllerProvider.notifier)
+          .setViewState(HomeViewState.streakAtRisk);
       await pumpFor(tester, const Duration(milliseconds: 500));
       expect(
         find.text('2,300 steps to save your 12-day streak!'),
         findsOneWidget,
       );
 
-      // Debug switcher -> Error -> Retry restores inProgress
-      await tester.tap(find.byTooltip('Switch debug state'));
-      await pumpFor(tester, const Duration(milliseconds: 350));
-      await tester.tap(find.text('Error'));
+      // Switch to Error -> Retry restores inProgress
+      container
+          .read(homeControllerProvider.notifier)
+          .setViewState(HomeViewState.error);
       await pumpFor(tester, const Duration(milliseconds: 350));
       expect(find.text('Steps sync paused'), findsOneWidget);
 
@@ -243,9 +247,10 @@ void main() {
       await tester.pageBack();
       await pumpFor(tester, const Duration(milliseconds: 450));
 
-      await tester.tap(find.byTooltip('Switch debug state'));
-      await pumpFor(tester, const Duration(milliseconds: 350));
-      await tester.tap(find.text('Goal reached'));
+      final element = tester.element(find.byType(StrideStreakApp));
+      ProviderScope.containerOf(element)
+          .read(homeControllerProvider.notifier)
+          .setViewState(HomeViewState.goalReached);
       await pumpFor(tester, const Duration(milliseconds: 700));
       expect(find.text('CELEBRATE DAY 13!'), findsOneWidget);
 

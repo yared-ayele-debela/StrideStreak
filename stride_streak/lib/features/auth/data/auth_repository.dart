@@ -258,18 +258,23 @@ class RemoteAuthRepository implements AuthRepository {
     ProgressCallback? onSendProgress,
   }) {
     return guard(() async {
+      final lower = filename.toLowerCase();
+      final mediaType = lower.endsWith('.png')
+          ? DioMediaType('image', 'png')
+          : lower.endsWith('.webp')
+              ? DioMediaType('image', 'webp')
+              : DioMediaType('image', 'jpeg');
       final formData = FormData.fromMap(<String, dynamic>{
         'avatar': MultipartFile.fromBytes(
           bytes,
           filename: filename,
-          contentType: DioMediaType('image', 'jpeg'),
+          contentType: mediaType,
         ),
       });
 
       final response = await _api.post<Map<String, dynamic>>(
         '/me/avatar',
         data: formData,
-        options: Options(contentType: Headers.multipartFormDataContentType),
         onSendProgress: onSendProgress,
       );
       return User.fromJson(_unwrapDataMap(response.data));

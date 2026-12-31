@@ -60,16 +60,19 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         imageQuality: 85,
       );
       if (picked == null) return;
+      final filename = picked.name.isNotEmpty ? picked.name : 'avatar.jpg';
       final rawBytes = await picked.readAsBytes();
       final previewBytes = await AvatarCompressor.compress(rawBytes);
       if (!mounted) return;
       HapticFeedback.mediumImpact();
       setState(() => _avatarBytes = previewBytes);
+      ref.read(profileSetupProvider.notifier).setAvatarBytes(previewBytes);
 
       if (ref.read(authControllerProvider).value?.user != null) {
         setState(() => _avatarUploadProgress = 0.05);
         final res = await ref.read(authControllerProvider.notifier).uploadAvatar(
               rawBytes: rawBytes,
+              filename: filename,
               onProgress: (p) {
                 if (mounted) setState(() => _avatarUploadProgress = p);
               },
@@ -79,6 +82,10 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
         if (res case Failure(error: final err)) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text(err.message)),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Profile photo updated!')),
           );
         }
       }
@@ -137,7 +144,9 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     notifier.setUsername(username);
     notifier.setBio(_bioController.text);
     notifier.setDailyStepGoal(_dailyGoal);
-    notifier.setAvatarBytes(_avatarBytes);
+    if (_avatarBytes != null) {
+      notifier.setAvatarBytes(_avatarBytes);
+    }
 
     HapticFeedback.mediumImpact();
     ScaffoldMessenger.of(context).showSnackBar(
@@ -151,6 +160,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
     final formattedGoal = NumberFormat.decimalPattern().format(_dailyGoal);
+    final authUser = ref.watch(authControllerProvider).value?.user;
     final usernameCheck = ref.watch(usernameCheckControllerProvider);
     final effectiveUsernameError = _usernameError ??
         (usernameCheck.isUnavailable ? usernameCheck.errorMessage : null);
@@ -172,6 +182,7 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
                     child: AvatarView(
                       size: 104,
                       imageBytes: _avatarBytes,
+                      imageUrl: authUser?.avatarUrl,
                       username: _usernameController.text,
                       heroTag: null,
                       showEditBadge: true,

@@ -1,12 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import '../../../../core/router/app_routes.dart';
 import '../../../../core/theme/theme.dart';
 import '../../../../core/widgets/widgets.dart';
 import '../../domain/challenge_models.dart';
@@ -129,56 +126,6 @@ class _ChallengeDetailScreenState extends ConsumerState<ChallengeDetailScreen> {
                   const SizedBox(height: AppSpacing.md),
                   ChallengeDailyBarChart(
                     participants: challenge.participants,
-                  ),
-                  const SizedBox(height: AppSpacing.md),
-                  PrimaryButton(
-                    label: '+500 steps (Debug)',
-                    icon: Icon(
-                      Icons.add_circle_outline_rounded,
-                      color: colors.onBrand,
-                      size: AppSizes.iconSm,
-                    ),
-                    onPressed: () {
-                      HapticFeedback.mediumImpact();
-                      ref
-                          .read(challengesControllerProvider.notifier)
-                          .addStepsToMe(challenge.id, delta: 500);
-                    },
-                  ),
-                  const SizedBox(height: AppSpacing.sm),
-                  Wrap(
-                    spacing: AppSpacing.xs,
-                    runSpacing: AppSpacing.xs,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      ActionChip(
-                        label: const Text('Preview Win'),
-                        onPressed: () => context.push(
-                          AppRoutes.challengeResultPath(
-                            challenge.id,
-                            outcome: ChallengeOutcome.win.name,
-                          ),
-                        ),
-                      ),
-                      ActionChip(
-                        label: const Text('Preview Tie'),
-                        onPressed: () => context.push(
-                          AppRoutes.challengeResultPath(
-                            challenge.id,
-                            outcome: ChallengeOutcome.tie.name,
-                          ),
-                        ),
-                      ),
-                      ActionChip(
-                        label: const Text('Preview Loss'),
-                        onPressed: () => context.push(
-                          AppRoutes.challengeResultPath(
-                            challenge.id,
-                            outcome: ChallengeOutcome.loss.name,
-                          ),
-                        ),
-                      ),
-                    ],
                   ),
                 ],
               ),

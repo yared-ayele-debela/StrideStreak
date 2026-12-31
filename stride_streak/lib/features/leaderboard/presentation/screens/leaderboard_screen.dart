@@ -6,13 +6,11 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/router/app_routes.dart';
 import '../../../../core/theme/theme.dart';
-import '../../../../core/widgets/widgets.dart';
 import '../../../cheers/presentation/providers/cheers_controller.dart';
 import '../../domain/leaderboard_models.dart';
 import '../providers/leaderboard_controller.dart';
 import '../widgets/leaderboard_row_card.dart';
 import '../widgets/league_header_card.dart';
-import '../widgets/league_result_dialog.dart';
 
 /// Full Leaderboard tab with League / Friends / Global tabs, tier badges,
 /// promotion/demotion dividers, pinned "My Row", shuffle rank animation,
@@ -64,138 +62,6 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     }
   }
 
-  void _openDebugSheet(LeaderboardState state) {
-    HapticFeedback.mediumImpact();
-    final colors = context.appColors;
-    final textTheme = Theme.of(context).textTheme;
-    final notifier = ref.read(leaderboardControllerProvider.notifier);
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: colors.background,
-      isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.card),
-        ),
-      ),
-      builder: (sheetContext) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Leaderboard Debug',
-                  textAlign: TextAlign.center,
-                  style: textTheme.headlineSmall,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                PrimaryButton(
-                  label: 'Shuffle Steps & Re-sort',
-                  icon: Icon(
-                    Icons.shuffle_rounded,
-                    color: colors.onBrand,
-                    size: AppSizes.iconSm,
-                  ),
-                  onPressed: () {
-                    Navigator.of(sheetContext).pop();
-                    notifier.shuffleStepsAndResort();
-                  },
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  'End-of-week result dialogs',
-                  style: textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xs,
-                  children: [
-                    ActionChip(
-                      label: const Text('Promoted'),
-                      avatar: Icon(
-                        Icons.arrow_upward_rounded,
-                        size: 16,
-                        color: colors.primary,
-                      ),
-                      onPressed: () {
-                        Navigator.of(sheetContext).pop();
-                        showLeagueResultDialog(
-                          context,
-                          outcome: LeagueOutcome.promoted,
-                          currentTier: state.currentTier,
-                        );
-                      },
-                    ),
-                    ActionChip(
-                      label: const Text('Stayed'),
-                      avatar: Icon(
-                        Icons.horizontal_rule_rounded,
-                        size: 16,
-                        color: colors.skyBlue,
-                      ),
-                      onPressed: () {
-                        Navigator.of(sheetContext).pop();
-                        showLeagueResultDialog(
-                          context,
-                          outcome: LeagueOutcome.stayed,
-                          currentTier: state.currentTier,
-                        );
-                      },
-                    ),
-                    ActionChip(
-                      label: const Text('Demoted'),
-                      avatar: Icon(
-                        Icons.arrow_downward_rounded,
-                        size: 16,
-                        color: colors.error,
-                      ),
-                      onPressed: () {
-                        Navigator.of(sheetContext).pop();
-                        showLeagueResultDialog(
-                          context,
-                          outcome: LeagueOutcome.demoted,
-                          currentTier: state.currentTier,
-                        );
-                      },
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
-                Text(
-                  'Preview UI states',
-                  style: textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  children: LeaderboardViewMode.values.map((mode) {
-                    return ChoiceChip(
-                      label: Text(mode.name.toUpperCase()),
-                      selected: state.viewMode == mode,
-                      onSelected: (_) {
-                        Navigator.of(sheetContext).pop();
-                        notifier.setViewMode(mode);
-                      },
-                    );
-                  }).toList(),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = context.appColors;
@@ -207,23 +73,6 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Leaderboard'),
-        actions: [
-          IconButton(
-            tooltip: 'Shuffle ranks',
-            onPressed: () {
-              HapticFeedback.mediumImpact();
-              ref
-                  .read(leaderboardControllerProvider.notifier)
-                  .shuffleStepsAndResort();
-            },
-            icon: Icon(Icons.shuffle_rounded, color: colors.primary),
-          ),
-          IconButton(
-            tooltip: 'Leaderboard debug options',
-            onPressed: () => _openDebugSheet(state),
-            icon: Icon(Icons.tune_rounded, color: colors.textMuted),
-          ),
-        ],
       ),
       body: SafeArea(
         top: false,
@@ -355,13 +204,6 @@ class _LeaderboardScreenState extends ConsumerState<LeaderboardScreen> {
                     'Take your first 1,000 steps this week to unlock weekly league matchups and promotions.',
                     textAlign: TextAlign.center,
                     style: textTheme.bodyMedium,
-                  ),
-                  const SizedBox(height: AppSpacing.lg),
-                  PrimaryButton(
-                    label: 'Preview Active League',
-                    onPressed: () => ref
-                        .read(leaderboardControllerProvider.notifier)
-                        .setViewMode(LeaderboardViewMode.normal),
                   ),
                 ],
               ),

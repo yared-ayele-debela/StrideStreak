@@ -24,7 +24,6 @@ class _StartWalkScreenState extends ConsumerState<StartWalkScreen> {
   static const List<String> _tips = [
     'Keep your phone in an outer pocket for the sharpest GPS accuracy (<30 m).',
     'Walk outdoors with a clear sky view for a crisp green route polyline.',
-    'Toggle Desk Simulator above to test route recording right at your desk.',
   ];
 
   final MapController _mapController = MapController();
@@ -128,7 +127,7 @@ class _StartWalkScreenState extends ConsumerState<StartWalkScreen> {
                               mapController: _mapController,
                               showCurrentDot: true,
                             ),
-                            // Top status + debug simulator chip row
+                            // Top GPS status pill
                             Positioned(
                               left: AppSpacing.sm,
                               right: AppSpacing.sm,
@@ -137,85 +136,20 @@ class _StartWalkScreenState extends ConsumerState<StartWalkScreen> {
                                 children: [
                                   Flexible(
                                     child: _StatusPill(
-                                      icon: recorder.useSimulator
-                                          ? Icons.science_rounded
-                                          : (isGpsReady
-                                                ? Icons.gps_fixed_rounded
-                                                : Icons.gps_not_fixed_rounded),
-                                      accent: recorder.useSimulator
-                                          ? colors.skyBlue
-                                          : (isGpsReady
-                                                ? colors.primary
-                                                : colors.streakOrange),
-                                      label: recorder.useSimulator
-                                          ? 'Simulator'
-                                          : (isGpsReady
-                                                ? 'GPS Ready'
-                                                : 'GPS Needed'),
-                                      onTap: recorder.useSimulator || isGpsReady
+                                      icon: isGpsReady
+                                          ? Icons.gps_fixed_rounded
+                                          : Icons.gps_not_fixed_rounded,
+                                      accent: isGpsReady
+                                          ? colors.primary
+                                          : colors.streakOrange,
+                                      label: isGpsReady
+                                          ? 'GPS Ready'
+                                          : 'GPS Needed',
+                                      onTap: isGpsReady
                                           ? null
                                           : () => context.push(
                                               AppRoutes.walkPermission,
                                             ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: AppSpacing.xs),
-                                  // Debug toggle for fake route simulator
-                                  Material(
-                                    color: colors.background.withValues(
-                                      alpha: 0.94,
-                                    ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: AppRadius.fullBorderRadius,
-                                      side: BorderSide(
-                                        color: recorder.useSimulator
-                                            ? colors.skyBlue
-                                            : colors.border,
-                                        width: AppSizes.borderWidth,
-                                      ),
-                                    ),
-                                    child: InkWell(
-                                      borderRadius: AppRadius.fullBorderRadius,
-                                      onTap: () {
-                                        HapticFeedback.selectionClick();
-                                        ref
-                                            .read(walkRecorderProvider.notifier)
-                                            .setUseSimulator(
-                                              !recorder.useSimulator,
-                                            );
-                                      },
-                                      child: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: AppSpacing.sm,
-                                          vertical: 6,
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons.bug_report_rounded,
-                                              size: 16,
-                                              color: recorder.useSimulator
-                                                  ? colors.skyBlue
-                                                  : colors.textMuted,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              recorder.useSimulator
-                                                  ? 'Sim ON'
-                                                  : 'Sim OFF',
-                                              style: textTheme.labelMedium
-                                                  ?.copyWith(
-                                                    fontSize: 12,
-                                                    color: recorder.useSimulator
-                                                        ? colors.skyBlue
-                                                        : colors.textPrimary,
-                                                    fontWeight: FontWeight.w800,
-                                                  ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
                                     ),
                                   ),
                                 ],

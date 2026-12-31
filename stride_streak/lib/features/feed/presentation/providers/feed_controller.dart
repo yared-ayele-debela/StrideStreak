@@ -166,6 +166,7 @@ class FeedController extends Notifier<FeedState> {
       authorStreak: p.authorStreak > 0 ? p.authorStreak : (milestoneDays ?? 1),
       authorAccent:
           FriendAccent.values[p.authorId % FriendAccent.values.length],
+      authorAvatarUrl: p.authorAvatarUrl,
       createdAt: (p.createdAt ?? DateTime.now().toUtc()).toLocal(),
       caption: p.caption ?? '',
       visibility: p.visibility == 'public'

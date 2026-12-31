@@ -4,14 +4,12 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/theme/theme.dart';
-import '../../../../core/widgets/widgets.dart';
 import '../../../feed/domain/feed_models.dart';
-import '../../data/local_notification_service.dart';
 import '../../domain/notification_models.dart';
 import '../providers/notifications_controller.dart';
 
-/// Notifications screen showing all 8 notification types grouped into Today
-/// and This week, with swipe-to-dismiss, empty state, and real local test alerts.
+/// Notifications screen showing notifications grouped into Today
+/// and This week, with swipe-to-dismiss and empty state.
 class NotificationsScreen extends ConsumerWidget {
   const NotificationsScreen({super.key});
 
@@ -39,137 +37,6 @@ class NotificationsScreen extends ConsumerWidget {
     }
   }
 
-  void _openDebugSheet(BuildContext context, WidgetRef ref) {
-    HapticFeedback.mediumImpact();
-    final colors = context.appColors;
-    final textTheme = Theme.of(context).textTheme;
-    final service = ref.read(localNotificationServiceProvider);
-    final notifier = ref.read(notificationsControllerProvider.notifier);
-
-    Future<void> trigger({
-      required String label,
-      required AppNotificationType type,
-      required String title,
-      required String body,
-      required Future<bool> Function() send,
-    }) async {
-      Navigator.of(context).pop();
-      notifier.prependPreview(type: type, title: title, body: body);
-      final delivered = await send();
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            delivered
-                ? 'Sent local notification: $label'
-                : 'Added "$label" alert (local OS alerts run on device)',
-          ),
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
-
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: colors.background,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppRadius.card),
-        ),
-      ),
-      builder: (_) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(AppSpacing.lg),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  'Test Local Notifications',
-                  style: textTheme.headlineSmall,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                Text(
-                  'Fires a real local notification via flutter_local_notifications.',
-                  style: textTheme.bodySmall,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppSpacing.md),
-                PrimaryButton(
-                  label: 'Streak at risk',
-                  backgroundColor: colors.streakOrange,
-                  lipColor: colors.streakOrangeLip,
-                  icon: Icon(
-                    Icons.local_fire_department_rounded,
-                    color: colors.onBrand,
-                    size: AppSizes.iconSm,
-                  ),
-                  onPressed: () => trigger(
-                    label: 'Streak at risk',
-                    type: AppNotificationType.streakAtRisk,
-                    title: 'Streak at risk',
-                    body: '2,300 steps left tonight to save your 12-day flame!',
-                    send: service.showStreakAtRisk,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                SecondaryButton(
-                  label: 'Cheer received',
-                  uppercase: false,
-                  icon: Icon(
-                    Icons.celebration_rounded,
-                    color: colors.primary,
-                    size: AppSizes.iconSm,
-                  ),
-                  onPressed: () => trigger(
-                    label: 'Cheer received',
-                    type: AppNotificationType.like,
-                    title: 'Cheer received',
-                    body: 'Sara sent a 🔥 cheer for your 15-day streak!',
-                    send: service.showCheerReceived,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                SecondaryButton(
-                  label: 'Challenge invite',
-                  uppercase: false,
-                  icon: Icon(
-                    Icons.flag_rounded,
-                    color: colors.skyBlue,
-                    size: AppSizes.iconSm,
-                  ),
-                  onPressed: () => trigger(
-                    label: 'Challenge invite',
-                    type: AppNotificationType.challengeInvite,
-                    title: 'Challenge invite',
-                    body: 'Liam invited you to "Weekend 25K Sprint" (3 days).',
-                    send: service.showChallengeInvite,
-                  ),
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                TextButton(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    notifier.clearAll();
-                  },
-                  child: Text(
-                    'Clear all (preview empty state)',
-                    style: textTheme.labelMedium?.copyWith(
-                      color: colors.error,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.appColors;
@@ -194,16 +61,6 @@ class NotificationsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         title: const Text('Notifications'),
-        actions: [
-          IconButton(
-            tooltip: 'Test local notifications',
-            onPressed: () => _openDebugSheet(context, ref),
-            icon: Icon(
-              Icons.notifications_active_outlined,
-              color: colors.streakOrange,
-            ),
-          ),
-        ],
       ),
       body: SafeArea(
         child: Center(
@@ -243,16 +100,6 @@ class NotificationsScreen extends ConsumerWidget {
                               'New followers, cheers, league updates, and challenge invites will land right here.',
                               textAlign: TextAlign.center,
                               style: textTheme.bodyMedium,
-                            ),
-                            const SizedBox(height: AppSpacing.lg),
-                            SecondaryButton(
-                              label: 'Restore sample alerts',
-                              uppercase: false,
-                              onPressed: () => ref
-                                  .read(
-                                    notificationsControllerProvider.notifier,
-                                  )
-                                  .restoreSamples(),
                             ),
                           ],
                         ),
