@@ -142,14 +142,30 @@ class FeedController extends Notifier<FeedState> {
       'walk' => PostType.walk,
       _ => PostType.photo,
     };
+    final meta = p.meta;
+    final walkDistanceM = (meta['distance_m'] as num?)?.toDouble();
+    final walkDurationS = (meta['duration_s'] as num?)?.toInt();
+    final walkSteps = (meta['steps'] as num?)?.toInt();
+    final badgeName = meta['badge_name'] as String?;
+    final badgeTierRaw = (meta['tier'] as String?)?.toLowerCase();
+    final badgeTier = switch (badgeTierRaw) {
+      'gold' => BadgeTier.gold,
+      'silver' => BadgeTier.skyBlue,
+      'bronze' => BadgeTier.streakOrange,
+      _ => BadgeTier.primary,
+    };
+    final milestoneDays =
+        p.streakDays ?? (meta['streak_days'] as num?)?.toInt();
+
     return FeedPost(
       id: p.id.toString(),
       type: postType,
       authorName: p.authorName.isNotEmpty ? p.authorName : displayName,
       authorHandle: '@${displayName.toLowerCase().replaceAll(' ', '_')}',
       authorInitial: initial,
-      authorStreak: 1,
-      authorAccent: FriendAccent.primary,
+      authorStreak: p.authorStreak > 0 ? p.authorStreak : (milestoneDays ?? 1),
+      authorAccent:
+          FriendAccent.values[p.authorId % FriendAccent.values.length],
       createdAt: (p.createdAt ?? DateTime.now().toUtc()).toLocal(),
       caption: p.caption ?? '',
       visibility: p.visibility == 'public'
@@ -157,9 +173,100 @@ class FeedController extends Notifier<FeedState> {
           : PostVisibility.followers,
       likeCount: p.likesCount,
       isLiked: p.isLiked,
+      serverCommentCount: p.commentsCount,
       photoBytes: localPhotoBytes,
       imageUrl: p.imageUrl,
+      milestoneDays: milestoneDays,
+      milestoneHeadline:
+          milestoneDays != null ? '$milestoneDays-DAY STREAK!' : null,
+      totalSteps: (meta['total_steps'] as num?)?.toInt(),
+      badgeTitle: badgeName,
+      badgeSubtitle: meta['badge_description'] as String?,
+      badgeTier: badgeTier,
+      walkDistanceKm: walkDistanceM != null ? walkDistanceM / 1000.0 : null,
+      walkDurationMinutes:
+          walkDurationS != null ? (walkDurationS / 60).round() : null,
+      walkSteps: walkSteps,
     );
+  }
+
+  FeedComment _mapApiComment(ApiComment c, {int? currentUserId}) {
+    final displayName = c.authorName.isNotEmpty
+        ? c.authorName
+        : (c.authorUsername ?? 'Strider');
+    return FeedComment(
+      id: c.id.toString(),
+      authorName: displayName,
+      authorInitial: displayName[0].toUpperCase(),
+      authorStreak: c.authorStreak > 0 ? c.authorStreak : 1,
+      authorAccent:
+          FriendAccent.values[c.authorId % FriendAccent.values.length],
+      text: c.body,
+      createdAt: (c.createdAt ?? DateTime.now().toUtc()).toLocal(),
+      likeCount: c.likesCount,
+      isLiked: c.isLiked,
+      isOwn: currentUserId != null && c.authorId == currentUserId,
+      replies: c.replies
+          .map((r) => _mapApiComment(r, currentUserId: currentUserId))
+          .toList(growable: false),
+    );
+  }
+
+  Future<void> loadPostById(String postId) async {
+    final numericId = int.tryParse(postId);
+    if (!_useLiveApi || numericId == null) return;
+    final res = await ref.read(feedApiRepositoryProvider).getPost(numericId);
+    if (!ref.mounted) return;
+    if (res case Success(data: final apiPost)) {
+      final mapped = _mapApiPost(apiPost);
+      final current = state.tabState(FeedTab.following);
+      if (state.postById(postId) == null) {
+        _updateTab(
+          FeedTab.following,
+          current.copyWith(posts: [mapped, ...current.posts]),
+        );
+      }
+    }
+  }
+
+  Future<void> loadCommentsForPost(String postId) async {
+    final numericId = int.tryParse(postId);
+    if (!_useLiveApi || numericId == null) return;
+    final res = await ref
+        .read(feedApiRepositoryProvider)
+        .getComments(numericId);
+    if (!ref.mounted) return;
+    if (res case Success(data: final page)) {
+      final currentUserId = ref.read(authControllerProvider).value?.user?.id;
+      final mapped = page.items
+          .map((c) => _mapApiComment(c, currentUserId: currentUserId))
+          .toList(growable: false);
+      _mapPostAcrossTabs(
+        postId,
+        (post) => post.copyWith(
+          comments: mapped,
+          serverCommentCount: mapped.length > (post.serverCommentCount ?? 0)
+              ? mapped.length
+              : post.serverCommentCount,
+        ),
+      );
+    }
+  }
+
+  Future<void> deletePost(String postId) async {
+    for (final tab in FeedTab.values) {
+      final tabState = state.tabState(tab);
+      _updateTab(
+        tab,
+        tabState.copyWith(
+          posts: tabState.posts.where((p) => p.id != postId).toList(),
+        ),
+      );
+    }
+    final numericId = int.tryParse(postId);
+    if (_useLiveApi && numericId != null) {
+      await ref.read(feedApiRepositoryProvider).deletePost(numericId);
+    }
   }
 
   void selectTab(FeedTab tab) {
@@ -493,15 +600,60 @@ class FeedController extends Notifier<FeedState> {
 
     _mapPostAcrossTabs(postId, (post) {
       if (parentCommentId == null) {
-        return post.copyWith(comments: [comment, ...post.comments]);
+        return post.copyWith(
+          comments: [comment, ...post.comments],
+          serverCommentCount: (post.serverCommentCount ?? post.comments.length) + 1,
+        );
       }
 
       final updated = post.comments.map((existing) {
         if (existing.id != parentCommentId) return existing;
         return existing.copyWith(replies: [...existing.replies, comment]);
       }).toList();
-      return post.copyWith(comments: updated);
+      return post.copyWith(
+        comments: updated,
+        serverCommentCount: (post.serverCommentCount ?? post.totalCommentCount) + 1,
+      );
     });
+
+    final numericPostId = int.tryParse(postId);
+    if (_useLiveApi && numericPostId != null) {
+      final numericParentId =
+          parentCommentId != null ? int.tryParse(parentCommentId) : null;
+      unawaited(() async {
+        final res = await ref.read(feedApiRepositoryProvider).addComment(
+              numericPostId,
+              body: text.trim(),
+              parentId: numericParentId,
+            );
+        if (!ref.mounted) return;
+        if (res case Success(data: final created)) {
+          final currentUserId =
+              ref.read(authControllerProvider).value?.user?.id;
+          final serverComment =
+              _mapApiComment(created, currentUserId: currentUserId);
+          _mapPostAcrossTabs(postId, (post) {
+            if (parentCommentId == null) {
+              return post.copyWith(
+                comments: post.comments
+                    .map((c) => c.id == comment.id ? serverComment : c)
+                    .toList(),
+              );
+            }
+            return post.copyWith(
+              comments: post.comments.map((existing) {
+                if (existing.id != parentCommentId) return existing;
+                return existing.copyWith(
+                  replies: existing.replies
+                      .map((r) => r.id == comment.id ? serverComment : r)
+                      .toList(),
+                );
+              }).toList(),
+            );
+          });
+        }
+      }());
+    }
 
     return comment;
   }
@@ -516,6 +668,9 @@ class FeedController extends Notifier<FeedState> {
       if (parentCommentId == null) {
         return post.copyWith(
           comments: post.comments.where((c) => c.id != commentId).toList(),
+          serverCommentCount:
+              ((post.serverCommentCount ?? post.totalCommentCount) - 1)
+                  .clamp(0, 999999),
         );
       }
 
@@ -525,8 +680,20 @@ class FeedController extends Notifier<FeedState> {
           replies: existing.replies.where((r) => r.id != commentId).toList(),
         );
       }).toList();
-      return post.copyWith(comments: updated);
+      return post.copyWith(
+        comments: updated,
+        serverCommentCount:
+            ((post.serverCommentCount ?? post.totalCommentCount) - 1)
+                .clamp(0, 999999),
+      );
     });
+
+    final numericCommentId = int.tryParse(commentId);
+    if (_useLiveApi && numericCommentId != null) {
+      unawaited(
+        ref.read(feedApiRepositoryProvider).deleteComment(numericCommentId),
+      );
+    }
   }
 
   /// Restores a previously deleted comment (used for Undo).
@@ -553,10 +720,12 @@ class FeedController extends Notifier<FeedState> {
     required String commentId,
     String? parentCommentId,
   }) {
+    bool? targetNextLiked;
     _mapPostAcrossTabs(postId, (post) {
       final updated = post.comments.map((comment) {
         if (parentCommentId == null && comment.id == commentId) {
           final nextLiked = !comment.isLiked;
+          targetNextLiked = nextLiked;
           return comment.copyWith(
             isLiked: nextLiked,
             likeCount:
@@ -567,6 +736,7 @@ class FeedController extends Notifier<FeedState> {
           final updatedReplies = comment.replies.map((reply) {
             if (reply.id != commentId) return reply;
             final nextLiked = !reply.isLiked;
+            targetNextLiked = nextLiked;
             return reply.copyWith(
               isLiked: nextLiked,
               likeCount:
@@ -580,6 +750,16 @@ class FeedController extends Notifier<FeedState> {
 
       return post.copyWith(comments: updated);
     });
+
+    final numericCommentId = int.tryParse(commentId);
+    if (_useLiveApi && numericCommentId != null && targetNextLiked != null) {
+      final api = ref.read(feedApiRepositoryProvider);
+      unawaited(
+        targetNextLiked!
+            ? api.likeComment(numericCommentId)
+            : api.unlikeComment(numericCommentId),
+      );
+    }
   }
 
   Future<void> _cacheFeedTab(FeedTab tab, List<FeedPost> posts) async {

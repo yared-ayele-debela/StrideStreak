@@ -17,7 +17,7 @@ import '../widgets/route_map_thumbnail.dart';
 
 /// Full-screen Post Detail view with Hero media transition, full caption,
 /// social interactions, and comments list + quick comment bar.
-class PostDetailScreen extends ConsumerWidget {
+class PostDetailScreen extends ConsumerStatefulWidget {
   const PostDetailScreen({
     super.key,
     required this.postId,
@@ -28,7 +28,28 @@ class PostDetailScreen extends ConsumerWidget {
   final String heroScope;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<PostDetailScreen> createState() => _PostDetailScreenState();
+}
+
+class _PostDetailScreenState extends ConsumerState<PostDetailScreen> {
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(() async {
+      if (!mounted) return;
+      final notifier = ref.read(feedControllerProvider.notifier);
+      if (ref.read(feedControllerProvider).postById(widget.postId) == null) {
+        await notifier.loadPostById(widget.postId);
+      }
+      if (!mounted) return;
+      await notifier.loadCommentsForPost(widget.postId);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final postId = widget.postId;
+    final heroScope = widget.heroScope;
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
     final post = ref.watch(
@@ -221,6 +242,7 @@ class PostDetailScreen extends ConsumerWidget {
         return PostPhotoView(
           photoTheme: post.photoTheme,
           photoBytes: post.photoBytes,
+          imageUrl: post.imageUrl,
           locationLabel: post.photoLocationLabel,
           heroTag: heroTag,
           aspectRatio: 4 / 3,

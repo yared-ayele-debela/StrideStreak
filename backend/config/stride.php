@@ -38,6 +38,7 @@ return [
     'legal' => [
         'terms_version' => env('STRIDE_TERMS_VERSION', '1.0.0'),
         'privacy_version' => env('STRIDE_PRIVACY_VERSION', '1.0.0'),
+        'min_supported_version' => env('STRIDE_MIN_SUPPORTED_VERSION', '1.0.0'),
         'effective_date' => env('STRIDE_LEGAL_EFFECTIVE_DATE', '2026-01-01'),
         'terms_url' => env('STRIDE_TERMS_URL', 'https://stridestreak.app/legal/terms'),
         'privacy_url' => env('STRIDE_PRIVACY_URL', 'https://stridestreak.app/legal/privacy'),

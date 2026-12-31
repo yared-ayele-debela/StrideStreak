@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../../../core/config/app_config.dart';
+import '../../../../core/network/result.dart';
 import '../../../../core/theme/theme.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../auth/presentation/auth_controller.dart';
+import '../../data/challenges_repository.dart';
 
 /// Opens the challenge invite share sheet with WhatsApp & Copy Link actions
-/// displaying the deep link `stridestreak://challenge/123`.
+/// displaying the live HTTPS `share_url` (or `stridestreak://challenge/{id}` fallback).
 Future<void> showChallengeInviteShareSheet(
   BuildContext context, {
   required String challengeId,
@@ -27,7 +32,7 @@ Future<void> showChallengeInviteShareSheet(
   );
 }
 
-class ChallengeInviteShareSheet extends StatelessWidget {
+class ChallengeInviteShareSheet extends ConsumerStatefulWidget {
   const ChallengeInviteShareSheet({
     super.key,
     required this.challengeId,
@@ -37,7 +42,40 @@ class ChallengeInviteShareSheet extends StatelessWidget {
   final String challengeId;
   final String challengeName;
 
-  String get _inviteLink => 'stridestreak://challenge/$challengeId';
+  @override
+  ConsumerState<ChallengeInviteShareSheet> createState() =>
+      _ChallengeInviteShareSheetState();
+}
+
+class _ChallengeInviteShareSheetState
+    extends ConsumerState<ChallengeInviteShareSheet> {
+  String? _serverShareUrl;
+
+  String get _inviteLink =>
+      (_serverShareUrl != null && _serverShareUrl!.isNotEmpty)
+          ? _serverShareUrl!
+          : 'stridestreak://challenge/${widget.challengeId}';
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(_fetchShareLink);
+  }
+
+  Future<void> _fetchShareLink() async {
+    final config = ref.read(appConfigProvider);
+    final user = ref.read(authControllerProvider).value?.user;
+    final numericId = int.tryParse(widget.challengeId);
+    if (config.useMocks || user == null || numericId == null) return;
+
+    final res = await ref
+        .read(challengesRepositoryProvider)
+        .getShareLink(numericId);
+    if (!mounted) return;
+    if (res case Success(data: final link) when link.webUrl.isNotEmpty) {
+      setState(() => _serverShareUrl = link.webUrl);
+    }
+  }
 
   Future<void> _shareWhatsApp(BuildContext context) async {
     HapticFeedback.mediumImpact();
@@ -45,7 +83,7 @@ class ChallengeInviteShareSheet extends StatelessWidget {
       await SharePlus.instance.share(
         ShareParams(
           text:
-              'Join my StrideStreak walking challenge "$challengeName"! $_inviteLink',
+              'Join my StrideStreak walking challenge "${widget.challengeName}"! $_inviteLink',
         ),
       );
     } catch (_) {
@@ -78,6 +116,7 @@ class ChallengeInviteShareSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
+    final challengeName = widget.challengeName;
 
     return SafeArea(
       child: Padding(

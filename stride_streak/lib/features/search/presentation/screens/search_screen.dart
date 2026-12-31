@@ -38,7 +38,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 300), () {
       if (!mounted) return;
-      setState(() => _debouncedQuery = value.trim().toLowerCase());
+      final q = value.trim().toLowerCase();
+      setState(() => _debouncedQuery = q);
+      if (q.length >= 2) {
+        ref.read(socialGraphProvider.notifier).searchRemote(q);
+      }
     });
   }
 
@@ -46,7 +50,11 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     HapticFeedback.selectionClick();
     _debounce?.cancel();
     _controller.text = term;
-    setState(() => _debouncedQuery = term.trim().toLowerCase());
+    final q = term.trim().toLowerCase();
+    setState(() => _debouncedQuery = q);
+    if (q.length >= 2) {
+      ref.read(socialGraphProvider.notifier).searchRemote(q);
+    }
   }
 
   @override

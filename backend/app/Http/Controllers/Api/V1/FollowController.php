@@ -56,6 +56,12 @@ class FollowController extends Controller
             ->orderByDesc('id')
             ->cursorPaginate($perPage);
 
+        $followers = collect($paginator->items())
+            ->map(fn (Follow $follow): ?User => $follow->follower)
+            ->filter()
+            ->values();
+        $this->followService->hydrateFollowStatuses($request->user(), $followers);
+
         return ApiResponse::cursorPaginated($paginator, FollowRequestResource::class);
     }
 

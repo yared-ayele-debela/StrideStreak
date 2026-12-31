@@ -12,6 +12,7 @@ class ApiSessionToken {
     required this.name,
     this.lastUsedAt,
     this.createdAt,
+    this.expiresAt,
     this.isCurrent = false,
   });
 
@@ -19,19 +20,24 @@ class ApiSessionToken {
   final String name;
   final DateTime? lastUsedAt;
   final DateTime? createdAt;
+  final DateTime? expiresAt;
   final bool isCurrent;
 
   factory ApiSessionToken.fromJson(Map<String, dynamic> json) {
     final lastUsedRaw = json['last_used_at'] as String?;
     final createdRaw = json['created_at'] as String?;
+    final expiresRaw = json['expires_at'] as String?;
     return ApiSessionToken(
       id: (json['id'] as num?)?.toInt() ?? 0,
-      name: (json['name'] as String?) ?? 'mobile-api',
+      name: (json['device_name'] ?? json['name'] as String?) ?? 'mobile-api',
       lastUsedAt: lastUsedRaw != null
           ? DateTime.tryParse(lastUsedRaw)?.toUtc()
           : null,
       createdAt: createdRaw != null
           ? DateTime.tryParse(createdRaw)?.toUtc()
+          : null,
+      expiresAt: expiresRaw != null
+          ? DateTime.tryParse(expiresRaw)?.toUtc()
           : null,
       isCurrent: json['is_current'] as bool? ?? false,
     );
@@ -44,11 +50,17 @@ class ApiLegalVersions {
     required this.termsVersion,
     required this.privacyVersion,
     this.minSupportedVersion,
+    this.effectiveDate,
+    this.termsUrl,
+    this.privacyUrl,
   });
 
   final String termsVersion;
   final String privacyVersion;
   final String? minSupportedVersion;
+  final String? effectiveDate;
+  final String? termsUrl;
+  final String? privacyUrl;
 
   factory ApiLegalVersions.fromJson(Map<String, dynamic> json) {
     final data = (json['data'] is Map<String, dynamic>)
@@ -58,6 +70,9 @@ class ApiLegalVersions {
       termsVersion: (data['terms_version'] as String?) ?? '1.0',
       privacyVersion: (data['privacy_version'] as String?) ?? '1.0',
       minSupportedVersion: data['min_supported_version'] as String?,
+      effectiveDate: data['effective_date'] as String?,
+      termsUrl: data['terms_url'] as String?,
+      privacyUrl: data['privacy_url'] as String?,
     );
   }
 }
@@ -71,8 +86,10 @@ abstract interface class SettingsRepository {
 
   Future<Result<String>> requestEmailChange({
     required String newEmail,
-    required String password,
+    String? password,
   });
+
+  Future<Result<String>> confirmEmailChange({required String token});
 
   Future<Result<List<ApiSessionToken>>> getSessions({CancelToken? cancelToken});
   Future<Result<void>> revokeSession(int tokenId);
@@ -121,18 +138,31 @@ class RemoteSettingsRepository implements SettingsRepository {
   @override
   Future<Result<String>> requestEmailChange({
     required String newEmail,
-    required String password,
+    String? password,
   }) {
     return guard(() async {
       final res = await _api.post<Map<String, dynamic>>(
         '/me/change-email',
         data: <String, dynamic>{
           'email': newEmail.trim().toLowerCase(),
-          'current_password': password,
+          if (password != null && password.isNotEmpty)
+            'current_password': password,
         },
       );
       return (res.data?['message'] as String?) ??
           'Confirmation link sent to your new email.';
+    });
+  }
+
+  @override
+  Future<Result<String>> confirmEmailChange({required String token}) {
+    return guard(() async {
+      final res = await _api.post<Map<String, dynamic>>(
+        '/me/change-email/confirm',
+        data: <String, dynamic>{'token': token},
+        options: ApiClient.publicOptions(),
+      );
+      return (res.data?['message'] as String?) ?? 'Email updated.';
     });
   }
 
@@ -264,8 +294,12 @@ class MockSettingsRepository implements SettingsRepository {
   @override
   Future<Result<String>> requestEmailChange({
     required String newEmail,
-    required String password,
+    String? password,
   }) async => const Success('Confirmation email sent.');
+
+  @override
+  Future<Result<String>> confirmEmailChange({required String token}) async =>
+      const Success('Email updated.');
 
   @override
   Future<Result<List<ApiSessionToken>>> getSessions({

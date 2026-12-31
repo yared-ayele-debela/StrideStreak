@@ -128,6 +128,7 @@ class HomeSummaryService
                 'distance_m' => $today['distance_m'] ?? 0,
                 'calories' => $today['calories'] ?? 0,
                 'active_minutes' => $today['active_minutes'] ?? 0,
+                'validation_status' => $today['validation_status'] ?? DailyStep::VALIDATION_CLEAN,
                 'synced_at' => UserLocalDate::toIso8601Utc($today['synced_at']),
             ],
             'streak' => [

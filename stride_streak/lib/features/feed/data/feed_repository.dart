@@ -16,9 +16,12 @@ class ApiPost {
     required this.authorName,
     this.authorUsername,
     this.authorAvatarUrl,
+    this.authorStreak = 0,
     this.caption,
     this.imageUrl,
     this.visibility = 'followers',
+    this.streakDays,
+    this.meta = const <String, dynamic>{},
     this.likesCount = 0,
     this.commentsCount = 0,
     this.isLiked = false,
@@ -26,14 +29,17 @@ class ApiPost {
   });
 
   final int id;
-  final String type; // photo | milestone | badge | walk
+  final String type; // manual | photo | milestone | badge | walk
   final int authorId;
   final String authorName;
   final String? authorUsername;
   final String? authorAvatarUrl;
+  final int authorStreak;
   final String? caption;
   final String? imageUrl;
   final String visibility;
+  final int? streakDays;
+  final Map<String, dynamic> meta;
   final int likesCount;
   final int commentsCount;
   final bool isLiked;
@@ -51,9 +57,12 @@ class ApiPost {
       authorName: authorName,
       authorUsername: authorUsername,
       authorAvatarUrl: authorAvatarUrl,
+      authorStreak: authorStreak,
       caption: caption,
       imageUrl: imageUrl,
       visibility: visibility,
+      streakDays: streakDays,
+      meta: meta,
       likesCount: likesCount ?? this.likesCount,
       commentsCount: commentsCount ?? this.commentsCount,
       isLiked: isLiked ?? this.isLiked,
@@ -62,26 +71,37 @@ class ApiPost {
   }
 
   factory ApiPost.fromJson(Map<String, dynamic> json) {
-    final user = json['user'] is Map
-        ? (json['user'] as Map).map((k, v) => MapEntry(k.toString(), v))
+    final rawAuthor = json['author'] ?? json['user'];
+    final author = rawAuthor is Map
+        ? rawAuthor.map((k, v) => MapEntry(k.toString(), v))
+        : const <String, dynamic>{};
+    final authorStreakMap = author['streak'] is Map
+        ? (author['streak'] as Map).map((k, v) => MapEntry(k.toString(), v))
+        : const <String, dynamic>{};
+    final meta = json['meta'] is Map
+        ? (json['meta'] as Map).map((k, v) => MapEntry(k.toString(), v))
         : const <String, dynamic>{};
     final createdRaw = json['created_at'] as String?;
     return ApiPost(
       id: (json['id'] as num?)?.toInt() ?? 0,
-      type: (json['type'] as String?) ?? 'photo',
-      authorId: (user['id'] as num?)?.toInt() ??
+      type: (json['type'] as String?) ?? 'manual',
+      authorId: (author['id'] as num?)?.toInt() ??
           (json['user_id'] as num?)?.toInt() ??
           0,
-      authorName: (user['name'] as String?) ?? '',
-      authorUsername: user['username'] as String?,
-      authorAvatarUrl: user['avatar_url'] as String?,
+      authorName: (author['name'] as String?) ?? '',
+      authorUsername: author['username'] as String?,
+      authorAvatarUrl: author['avatar_url'] as String?,
+      authorStreak: (authorStreakMap['current'] as num?)?.toInt() ??
+          (author['streak'] is num ? (author['streak'] as num).toInt() : 0),
       caption: json['caption'] as String?,
       imageUrl: (json['image_url'] ?? json['photo_url']) as String?,
       visibility: (json['visibility'] as String?) ?? 'followers',
+      streakDays: (json['streak_days'] as num?)?.toInt(),
+      meta: meta,
       likesCount: (json['likes_count'] as num?)?.toInt() ?? 0,
       commentsCount: (json['comments_count'] as num?)?.toInt() ?? 0,
       isLiked:
-          (json['is_liked'] ?? json['liked_by_me']) as bool? ?? false,
+          (json['liked_by_me'] ?? json['is_liked']) as bool? ?? false,
       createdAt:
           createdRaw != null ? DateTime.tryParse(createdRaw)?.toUtc() : null,
     );
@@ -98,9 +118,11 @@ class ApiComment {
     required this.authorName,
     this.authorUsername,
     this.authorAvatarUrl,
+    this.authorStreak = 0,
     required this.body,
     this.likesCount = 0,
     this.repliesCount = 0,
+    this.replies = const <ApiComment>[],
     this.isLiked = false,
     this.createdAt,
   });
@@ -112,13 +134,19 @@ class ApiComment {
   final String authorName;
   final String? authorUsername;
   final String? authorAvatarUrl;
+  final int authorStreak;
   final String body;
   final int likesCount;
   final int repliesCount;
+  final List<ApiComment> replies;
   final bool isLiked;
   final DateTime? createdAt;
 
-  ApiComment copyWith({int? likesCount, bool? isLiked}) {
+  ApiComment copyWith({
+    int? likesCount,
+    bool? isLiked,
+    List<ApiComment>? replies,
+  }) {
     return ApiComment(
       id: id,
       postId: postId,
@@ -127,31 +155,50 @@ class ApiComment {
       authorName: authorName,
       authorUsername: authorUsername,
       authorAvatarUrl: authorAvatarUrl,
+      authorStreak: authorStreak,
       body: body,
       likesCount: likesCount ?? this.likesCount,
       repliesCount: repliesCount,
+      replies: replies ?? this.replies,
       isLiked: isLiked ?? this.isLiked,
       createdAt: createdAt,
     );
   }
 
   factory ApiComment.fromJson(Map<String, dynamic> json) {
-    final user = json['user'] is Map
-        ? (json['user'] as Map).map((k, v) => MapEntry(k.toString(), v))
+    final rawAuthor = json['author'] ?? json['user'];
+    final author = rawAuthor is Map
+        ? rawAuthor.map((k, v) => MapEntry(k.toString(), v))
         : const <String, dynamic>{};
+    final authorStreakMap = author['streak'] is Map
+        ? (author['streak'] as Map).map((k, v) => MapEntry(k.toString(), v))
+        : const <String, dynamic>{};
+    final rawReplies = json['replies'];
+    final replies = rawReplies is List
+        ? rawReplies
+            .whereType<Map>()
+            .map(
+              (m) => ApiComment.fromJson(
+                m.map((k, v) => MapEntry(k.toString(), v)),
+              ),
+            )
+            .toList(growable: false)
+        : const <ApiComment>[];
     final createdRaw = json['created_at'] as String?;
     return ApiComment(
       id: (json['id'] as num?)?.toInt() ?? 0,
       postId: (json['post_id'] as num?)?.toInt() ?? 0,
       parentId: (json['parent_id'] as num?)?.toInt(),
-      authorId: (user['id'] as num?)?.toInt() ?? 0,
-      authorName: (user['name'] as String?) ?? '',
-      authorUsername: user['username'] as String?,
-      authorAvatarUrl: user['avatar_url'] as String?,
+      authorId: (author['id'] as num?)?.toInt() ?? 0,
+      authorName: (author['name'] as String?) ?? '',
+      authorUsername: author['username'] as String?,
+      authorAvatarUrl: author['avatar_url'] as String?,
+      authorStreak: (authorStreakMap['current'] as num?)?.toInt() ?? 0,
       body: (json['body'] as String?) ?? '',
       likesCount: (json['likes_count'] as num?)?.toInt() ?? 0,
-      repliesCount: (json['replies_count'] as num?)?.toInt() ?? 0,
-      isLiked: (json['is_liked'] ?? json['liked_by_me']) as bool? ?? false,
+      repliesCount: (json['replies_count'] as num?)?.toInt() ?? replies.length,
+      replies: replies,
+      isLiked: (json['liked_by_me'] ?? json['is_liked']) as bool? ?? false,
       createdAt:
           createdRaw != null ? DateTime.tryParse(createdRaw)?.toUtc() : null,
     );
@@ -265,7 +312,7 @@ class RemoteFeedApiRepository implements FeedApiRepository {
           'image': MultipartFile.fromBytes(
             imageBytes,
             filename: filename,
-            contentType: DioMediaType('image', 'jpeg'),
+            contentType: _mediaTypeForFilename(filename),
           ),
       });
       final res = await _api.post<Map<String, dynamic>>(
@@ -376,6 +423,13 @@ class RemoteFeedApiRepository implements FeedApiRepository {
         (raw) => ApiPost.fromJson(_asMap(raw)),
       );
     });
+  }
+
+  static DioMediaType _mediaTypeForFilename(String filename) {
+    final lower = filename.toLowerCase();
+    if (lower.endsWith('.png')) return DioMediaType('image', 'png');
+    if (lower.endsWith('.webp')) return DioMediaType('image', 'webp');
+    return DioMediaType('image', 'jpeg');
   }
 
   static Map<String, dynamic> _asMap(Object? raw) {

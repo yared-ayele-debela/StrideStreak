@@ -328,7 +328,7 @@ class PlatformHealthReader implements HealthReader {
       distanceM: distanceMeters > 0 ? distanceMeters.round() : null,
       calories: caloriesSum > 0 ? caloriesSum.round() : null,
       activeMinutes: activeMinutesSum > 0 ? activeMinutesSum.round() : null,
-      source: hasManualEntry ? 'manual' : _defaultSource,
+      source: _defaultSource,
       isManual: hasManualEntry,
       hourly: sortedBuckets,
     );

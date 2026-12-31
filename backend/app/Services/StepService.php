@@ -330,6 +330,7 @@ class StepService
             'active_minutes' => $row?->active_minutes,
             'source' => $row?->source,
             'is_manual' => (bool) ($row?->is_manual ?? false),
+            'validation_status' => $row?->validation_status ?? DailyStep::VALIDATION_CLEAN,
             'synced_at' => $row?->synced_at ? CarbonImmutable::instance($row->synced_at)->utc() : null,
         ];
     }
@@ -436,6 +437,7 @@ class StepService
                 'active_minutes' => $row?->active_minutes,
                 'source' => $row?->source,
                 'is_manual' => (bool) ($row?->is_manual ?? false),
+                'validation_status' => $row?->validation_status ?? DailyStep::VALIDATION_CLEAN,
                 'synced_at' => UserLocalDate::toIso8601Utc($row?->synced_at),
             ];
         }

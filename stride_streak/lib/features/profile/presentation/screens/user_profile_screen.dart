@@ -19,7 +19,7 @@ import '../widgets/profile_stats_row.dart';
 
 /// Other user's profile screen featuring Hero avatar transition, Follow & Cheer
 /// actions, Block/Report menu, and Private Profile locked state.
-class UserProfileScreen extends ConsumerWidget {
+class UserProfileScreen extends ConsumerStatefulWidget {
   const UserProfileScreen({
     super.key,
     required this.userId,
@@ -36,7 +36,30 @@ class UserProfileScreen extends ConsumerWidget {
   final bool forcePrivate;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<UserProfileScreen> createState() => _UserProfileScreenState();
+}
+
+class _UserProfileScreenState extends ConsumerState<UserProfileScreen> {
+  @override
+  void initState() {
+    super.initState();
+    final numericId = int.tryParse(widget.userId);
+    if (numericId != null) {
+      Future<void>.microtask(() {
+        if (mounted) {
+          ref.read(socialGraphProvider.notifier).loadPublicProfile(numericId);
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final userId = widget.userId;
+    final heroTag = widget.heroTag;
+    final fallbackName = widget.fallbackName;
+    final fallbackStreak = widget.fallbackStreak;
+    final forcePrivate = widget.forcePrivate;
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
     final graph = ref.watch(socialGraphProvider);
@@ -88,6 +111,9 @@ class UserProfileScreen extends ConsumerWidget {
                 );
                 context.pop();
               } else if (value == 'report') {
+                ref
+                    .read(socialGraphProvider.notifier)
+                    .reportUser(user.id, reason: 'inappropriate');
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
@@ -140,7 +166,7 @@ class UserProfileScreen extends ConsumerWidget {
                         children: [
                           heroTag != null
                               ? Hero(
-                                  tag: heroTag!,
+                                  tag: heroTag,
                                   child: Material(
                                     type: MaterialType.transparency,
                                     child: avatarWidget,

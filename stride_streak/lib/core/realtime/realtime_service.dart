@@ -360,15 +360,20 @@ class RealtimeService {
     String channelName,
     String socketId,
   ) async {
-    final authUrl = _broadcastAuthUrl(_config.baseUrl);
-    final res = await _apiClient.post<Map<String, dynamic>>(
-      authUrl,
-      data: <String, dynamic>{
-        'channel_name': channelName,
-        'socket_id': socketId,
-      },
-    );
-    return res.data ?? const <String, dynamic>{};
+    try {
+      final authUrl = _broadcastAuthUrl(_config.baseUrl);
+      final res = await _apiClient.post<Map<String, dynamic>>(
+        authUrl,
+        data: <String, dynamic>{
+          'channel_name': channelName,
+          'socket_id': socketId,
+        },
+      );
+      return res.data ?? const <String, dynamic>{};
+    } catch (e) {
+      debugPrint('RealtimeService channel auth failed for $channelName: $e');
+      return const <String, dynamic>{};
+    }
   }
 
   static String _broadcastAuthUrl(String apiBaseUrl) {

@@ -28,6 +28,7 @@ class TodayStepsResource extends JsonResource
             'active_minutes' => $summary['active_minutes'] ?? 0,
             'source' => $summary['source'],
             'is_manual' => $summary['is_manual'],
+            'validation_status' => $summary['validation_status'] ?? 'clean',
             'synced_at' => UserLocalDate::toIso8601Utc($summary['synced_at']),
         ];
     }

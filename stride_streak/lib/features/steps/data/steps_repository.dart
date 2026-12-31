@@ -298,6 +298,17 @@ class StepsRepository {
           hourly: hourly,
         );
 
+        final serverValidation = (day['validation_status'] as String?)
+            ?.toLowerCase();
+        final resolvedStatus = switch (serverValidation) {
+          'held' => StepDaySyncStatus.held,
+          'rejected' => StepDaySyncStatus.rejected,
+          'clean' || 'approved' => StepDaySyncStatus.synced,
+          _ => existing?.isHeld == true || existing?.isRejected == true
+              ? existing!.syncStatus
+              : StepDaySyncStatus.synced,
+        };
+
         await _db.stepDaysDao.upsert(
           StepDayRow(
             date: date,
@@ -310,10 +321,10 @@ class StepsRepository {
             isManual: isManual,
             isCorrection: false,
             contentHash: hash,
-            syncStatus: existing?.isHeld == true || existing?.isRejected == true
-                ? existing!.syncStatus
-                : StepDaySyncStatus.synced,
-            validationMessage: existing?.validationMessage,
+            syncStatus: resolvedStatus,
+            validationMessage: resolvedStatus == StepDaySyncStatus.synced
+                ? null
+                : existing?.validationMessage,
             attempts: 0,
             updatedAt: nowUtc,
           ),

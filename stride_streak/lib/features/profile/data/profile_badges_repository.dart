@@ -16,9 +16,14 @@ class ApiBadge {
     required this.name,
     required this.description,
     this.icon,
+    this.tier,
+    this.ruleType,
+    this.userBadgeId,
     this.earnedAt,
+    this.seenAt,
     this.progress = 0,
     this.target = 1,
+    this.progressPercent = 0,
     this.isEarned = false,
   });
 
@@ -27,25 +32,60 @@ class ApiBadge {
   final String name;
   final String description;
   final String? icon;
+  final String? tier; // bronze | silver | gold
+  final String? ruleType;
+  final int? userBadgeId;
   final DateTime? earnedAt;
+  final DateTime? seenAt;
   final int progress;
   final int target;
+  final double progressPercent;
   final bool isEarned;
 
   factory ApiBadge.fromJson(Map<String, dynamic> json) {
     final earnedRaw = json['earned_at'] as String?;
     final earnedAt =
         earnedRaw != null ? DateTime.tryParse(earnedRaw)?.toUtc() : null;
+    final seenRaw = json['seen_at'] as String?;
+    final seenAt =
+        seenRaw != null ? DateTime.tryParse(seenRaw)?.toUtc() : null;
+
+    // Backend GET /badges returns `progress` as a Map { current, threshold, percent },
+    // while GET /badges/unseen omits `progress` and tests may pass a flat num.
+    final rawProgress = json['progress'];
+    int progressCurrent = 0;
+    int targetValue = (json['threshold'] ?? json['target'] as num?)?.toInt() ?? 1;
+    double percentValue = 0;
+
+    if (rawProgress is Map) {
+      final pMap = rawProgress.map((k, v) => MapEntry(k.toString(), v));
+      progressCurrent = (pMap['current'] as num?)?.toInt() ?? 0;
+      targetValue = (pMap['threshold'] as num?)?.toInt() ?? targetValue;
+      percentValue = (pMap['percent'] as num?)?.toDouble() ?? 0;
+    } else if (rawProgress is num) {
+      progressCurrent = rawProgress.toInt();
+      percentValue =
+          targetValue > 0 ? ((progressCurrent / targetValue) * 100).clamp(0, 100) : 0;
+    }
+
+    final isEarned = (json['earned'] ?? json['is_earned']) as bool? ??
+        earnedAt != null;
+
     return ApiBadge(
       id: (json['id'] as num?)?.toInt() ?? 0,
-      slug: (json['slug'] as String?) ?? '',
+      slug: (json['key'] ?? json['slug'])?.toString() ?? '',
       name: (json['name'] as String?) ?? '',
       description: (json['description'] as String?) ?? '',
       icon: json['icon'] as String?,
+      tier: json['tier'] as String?,
+      ruleType: json['rule_type'] as String?,
+      userBadgeId: (json['user_badge_id'] as num?)?.toInt(),
       earnedAt: earnedAt,
-      progress: (json['progress'] as num?)?.toInt() ?? 0,
-      target: (json['target'] as num?)?.toInt() ?? 1,
-      isEarned: json['is_earned'] as bool? ?? earnedAt != null,
+      seenAt: seenAt,
+      progress: progressCurrent,
+      target: targetValue > 0 ? targetValue : 1,
+      progressPercent: percentValue,
+      isEarned: isEarned,
     );
   }
 }
@@ -60,12 +100,16 @@ class ApiPublicProfile {
     this.bio,
     this.isPrivate = false,
     this.isLocked = false,
+    this.isFollowing = false,
+    this.isBlocked = false,
     this.followStatus = 'none',
     this.followersCount = 0,
     this.followingCount = 0,
+    this.postCount = 0,
     this.currentStreak = 0,
     this.longestStreak = 0,
     this.totalSteps = 0,
+    this.topBadges = const <ApiBadge>[],
     this.access = PublicProfileAccess.visible,
   });
 
@@ -76,12 +120,16 @@ class ApiPublicProfile {
   final String? bio;
   final bool isPrivate;
   final bool isLocked;
+  final bool isFollowing;
+  final bool isBlocked;
   final String followStatus;
   final int followersCount;
   final int followingCount;
+  final int postCount;
   final int currentStreak;
   final int longestStreak;
   final int totalSteps;
+  final List<ApiBadge> topBadges;
   final PublicProfileAccess access;
 
   factory ApiPublicProfile.fromJson(Map<String, dynamic> json) {
@@ -91,9 +139,21 @@ class ApiPublicProfile {
     final streak = data['streak'] is Map
         ? (data['streak'] as Map).map((k, v) => MapEntry(k.toString(), v))
         : const <String, dynamic>{};
-    final isLocked = data['is_locked'] as bool? ??
+    // Backend returns HTTP 200 with `locked: true` for non-follower private profiles.
+    final isLocked = (data['locked'] ?? data['is_locked']) as bool? ??
         (data['is_private'] as bool? ?? false) &&
             (data['can_view_details'] == false);
+    final rawBadges = data['top_badges'];
+    final topBadges = rawBadges is List
+        ? rawBadges
+            .whereType<Map>()
+            .map(
+              (m) => ApiBadge.fromJson(
+                m.map((k, v) => MapEntry(k.toString(), v)),
+              ),
+            )
+            .toList(growable: false)
+        : const <ApiBadge>[];
 
     return ApiPublicProfile(
       id: (data['id'] as num?)?.toInt() ?? 0,
@@ -103,12 +163,16 @@ class ApiPublicProfile {
       bio: data['bio'] as String?,
       isPrivate: data['is_private'] as bool? ?? false,
       isLocked: isLocked,
+      isFollowing: data['is_following'] as bool? ?? false,
+      isBlocked: data['is_blocked'] as bool? ?? false,
       followStatus: (data['follow_status']?.toString()) ?? 'none',
       followersCount: (data['followers_count'] as num?)?.toInt() ?? 0,
       followingCount: (data['following_count'] as num?)?.toInt() ?? 0,
+      postCount: (data['post_count'] as num?)?.toInt() ?? 0,
       currentStreak: (streak['current'] as num?)?.toInt() ?? 0,
       longestStreak: (streak['longest'] as num?)?.toInt() ?? 0,
       totalSteps: (data['total_steps'] as num?)?.toInt() ?? 0,
+      topBadges: topBadges,
       access: isLocked
           ? PublicProfileAccess.privateLocked
           : PublicProfileAccess.visible,
@@ -118,6 +182,10 @@ class ApiPublicProfile {
 
 abstract interface class ProfileBadgesRepository {
   Future<Result<ApiPublicProfile>> getPublicProfile(
+    int userId, {
+    CancelToken? cancelToken,
+  });
+  Future<Result<List<ApiBadge>>> getUserBadges(
     int userId, {
     CancelToken? cancelToken,
   });
@@ -162,6 +230,20 @@ class RemoteProfileBadgesRepository implements ProfileBadgesRepository {
       );
     }
     return res;
+  }
+
+  @override
+  Future<Result<List<ApiBadge>>> getUserBadges(
+    int userId, {
+    CancelToken? cancelToken,
+  }) {
+    return guard(() async {
+      final res = await _api.get<Map<String, dynamic>>(
+        '/users/$userId/badges',
+        cancelToken: cancelToken,
+      );
+      return _parseBadges(res.data?['data']);
+    });
   }
 
   @override
@@ -224,6 +306,13 @@ class MockProfileBadgesRepository implements ProfileBadgesRepository {
       ),
     );
   }
+
+  @override
+  Future<Result<List<ApiBadge>>> getUserBadges(
+    int userId, {
+    CancelToken? cancelToken,
+  }) =>
+      getBadges(cancelToken: cancelToken);
 
   @override
   Future<Result<List<ApiBadge>>> getBadges({CancelToken? cancelToken}) async {

@@ -43,6 +43,18 @@ class _CommentsBottomSheetState extends ConsumerState<CommentsBottomSheet> {
   FeedComment? _replyingTo;
 
   @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(() {
+      if (mounted) {
+        ref
+            .read(feedControllerProvider.notifier)
+            .loadCommentsForPost(widget.postId);
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _inputController.dispose();
     _inputFocusNode.dispose();

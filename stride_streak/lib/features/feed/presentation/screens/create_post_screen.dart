@@ -30,12 +30,13 @@ class CreatePostScreen extends ConsumerStatefulWidget {
 }
 
 class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
-  static const int _captionMaxLength = 280;
+  static const int _captionMaxLength = 500;
 
   final ImagePicker _imagePicker = ImagePicker();
   final TextEditingController _captionController = TextEditingController();
 
   Uint8List? _photoBytes;
+  String _photoFilename = 'post.jpg';
   PostPhotoTheme _selectedTheme = PostPhotoTheme.goldenHour;
   bool _hasSelectedPhoto = true;
   PostVisibility _visibility = PostVisibility.public;
@@ -64,6 +65,7 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
       HapticFeedback.mediumImpact();
       setState(() {
         _photoBytes = bytes;
+        _photoFilename = picked.name.isNotEmpty ? picked.name : 'post.jpg';
         _hasSelectedPhoto = true;
       });
     } on PlatformException catch (_) {
@@ -90,7 +92,7 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
   Future<void> _handlePost() async {
     FocusScope.of(context).unfocus();
     final caption = _captionController.text.trim();
-    if (caption.isEmpty) {
+    if (caption.isEmpty && _photoBytes == null) {
       HapticFeedback.heavyImpact();
       setState(() => _captionError = 'Write a quick caption about your walk');
       return;
@@ -112,6 +114,7 @@ class _CreatePostScreenState extends ConsumerState<CreatePostScreen> {
                 ? 'public'
                 : 'followers',
             imageBytes: _photoBytes,
+            filename: _photoFilename,
             onSendProgress: (sent, total) {
               if (!mounted || total <= 0) return;
               setState(() => _uploadProgress = (sent / total).clamp(0.1, 1.0));

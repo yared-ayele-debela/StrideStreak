@@ -61,15 +61,15 @@ class _EditProfileScreenState extends ConsumerState<EditProfileScreen> {
       );
       if (picked == null) return;
       final rawBytes = await picked.readAsBytes();
-      final bytes = await AvatarCompressor.compress(rawBytes);
+      final previewBytes = await AvatarCompressor.compress(rawBytes);
       if (!mounted) return;
       HapticFeedback.mediumImpact();
-      setState(() => _avatarBytes = bytes);
+      setState(() => _avatarBytes = previewBytes);
 
       if (ref.read(authControllerProvider).value?.user != null) {
         setState(() => _avatarUploadProgress = 0.05);
         final res = await ref.read(authControllerProvider.notifier).uploadAvatar(
-              rawBytes: bytes,
+              rawBytes: rawBytes,
               onProgress: (p) {
                 if (mounted) setState(() => _avatarUploadProgress = p);
               },

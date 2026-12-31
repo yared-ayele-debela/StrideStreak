@@ -11,7 +11,7 @@ import '../providers/challenges_controller.dart';
 
 /// Invite Received screen displaying inviter avatar, challenge details, and
 /// Accept / Decline buttons.
-class ChallengeInviteScreen extends ConsumerWidget {
+class ChallengeInviteScreen extends ConsumerStatefulWidget {
   const ChallengeInviteScreen({
     super.key,
     required this.challengeId,
@@ -20,7 +20,30 @@ class ChallengeInviteScreen extends ConsumerWidget {
   final String challengeId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ChallengeInviteScreen> createState() =>
+      _ChallengeInviteScreenState();
+}
+
+class _ChallengeInviteScreenState extends ConsumerState<ChallengeInviteScreen> {
+  String? _resolvedId;
+
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(() async {
+      if (!mounted) return;
+      final loaded = await ref
+          .read(challengesControllerProvider.notifier)
+          .loadChallengeDetail(widget.challengeId);
+      if (mounted && loaded != null) {
+        setState(() => _resolvedId = loaded.id);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final challengeId = _resolvedId ?? widget.challengeId;
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
     final challenge = ref

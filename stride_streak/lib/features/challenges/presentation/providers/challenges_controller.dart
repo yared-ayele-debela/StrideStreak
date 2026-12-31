@@ -1,10 +1,22 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/config/app_config.dart';
 import '../../../../core/mock/mock_data.dart';
+import '../../../../core/network/result.dart';
+import '../../../auth/presentation/auth_controller.dart';
+import '../../data/challenges_repository.dart';
 import '../../domain/challenge_models.dart';
 
 class ChallengesController extends Notifier<List<WalkChallenge>> {
   int _counter = 200;
+
+  bool get _useLiveApi {
+    final config = ref.read(appConfigProvider);
+    final user = ref.read(authControllerProvider).value?.user;
+    return !config.useMocks && user != null;
+  }
 
   static const List<ChallengeParticipant> selectableFriends = [
     ChallengeParticipant(
@@ -59,6 +71,13 @@ class ChallengesController extends Notifier<List<WalkChallenge>> {
 
   @override
   List<WalkChallenge> build() {
+    final config = ref.watch(appConfigProvider);
+    final user = ref.watch(authControllerProvider).value?.user;
+    if (!config.useMocks && user != null) {
+      unawaited(_hydrateFromServer(user.id));
+      return const <WalkChallenge>[];
+    }
+
     return const [
       WalkChallenge(
         id: '123',
@@ -224,6 +243,68 @@ class ChallengesController extends Notifier<List<WalkChallenge>> {
     ];
   }
 
+  Future<void> _hydrateFromServer(int currentUserId) async {
+    final repo = ref.read(challengesRepositoryProvider);
+    final activeRes = await repo.listChallenges(status: 'active');
+    final invitesRes = await repo.listChallenges(status: 'invites');
+    final pastRes = await repo.listChallenges(status: 'past');
+    if (!ref.mounted) return;
+
+    final merged = <String, WalkChallenge>{};
+    void addAll(Result<dynamic> res, ChallengeStatus bucket) {
+      if (res case Success(data: final page)) {
+        for (final ApiChallenge c in page.items as List<ApiChallenge>) {
+          merged[c.id.toString()] = _mapApiChallenge(
+            c,
+            currentUserId: currentUserId,
+            forcedStatus: bucket,
+          );
+        }
+      }
+    }
+
+    addAll(activeRes, ChallengeStatus.active);
+    addAll(invitesRes, ChallengeStatus.invite);
+    addAll(pastRes, ChallengeStatus.past);
+
+    state = merged.values.toList(growable: false);
+  }
+
+  Future<WalkChallenge?> loadChallengeDetail(String idOrCode) async {
+    if (!_useLiveApi) return byId(idOrCode);
+    final currentUserId = ref.read(authControllerProvider).value?.user?.id ?? 0;
+    final repo = ref.read(challengesRepositoryProvider);
+    final numericId = int.tryParse(idOrCode);
+
+    final res = numericId != null
+        ? await repo.getChallenge(numericId)
+        : await repo.resolveShareCode(idOrCode);
+    if (!ref.mounted) return null;
+
+    if (res case Success(data: final apiChallenge)) {
+      // If resolved via share code, fetch full detail if we got a valid numeric ID.
+      ApiChallenge full = apiChallenge;
+      if (numericId == null && apiChallenge.id > 0) {
+        final detailRes = await repo.getChallenge(apiChallenge.id);
+        if (!ref.mounted) return null;
+        if (detailRes case Success(data: final detail)) {
+          full = detail;
+        }
+      }
+      final mapped = _mapApiChallenge(full, currentUserId: currentUserId);
+      final idx = state.indexWhere((c) => c.id == mapped.id);
+      if (idx >= 0) {
+        final next = [...state];
+        next[idx] = mapped;
+        state = next;
+      } else {
+        state = [mapped, ...state];
+      }
+      return mapped;
+    }
+    return byId(idOrCode);
+  }
+
   WalkChallenge? byId(String id) {
     for (final c in state) {
       if (c.id == id) return c;
@@ -261,10 +342,26 @@ class ChallengesController extends Notifier<List<WalkChallenge>> {
               : c,
         )
         .toList();
+    final numericId = int.tryParse(challengeId);
+    if (_useLiveApi && numericId != null) {
+      unawaited(ref.read(challengesRepositoryProvider).acceptChallenge(numericId));
+    }
   }
 
   void declineInvite(String challengeId) {
     state = state.where((c) => c.id != challengeId).toList();
+    final numericId = int.tryParse(challengeId);
+    if (_useLiveApi && numericId != null) {
+      unawaited(ref.read(challengesRepositoryProvider).declineChallenge(numericId));
+    }
+  }
+
+  void cancelChallenge(String challengeId) {
+    state = state.where((c) => c.id != challengeId).toList();
+    final numericId = int.tryParse(challengeId);
+    if (_useLiveApi && numericId != null) {
+      unawaited(ref.read(challengesRepositoryProvider).cancelChallenge(numericId));
+    }
   }
 
   WalkChallenge createChallenge({
@@ -296,7 +393,107 @@ class ChallengesController extends Notifier<List<WalkChallenge>> {
       participants: [me, ...seededFriends],
     );
     state = [created, ...state];
+
+    if (_useLiveApi) {
+      final friendIds = friends
+          .map((f) => int.tryParse(f.id))
+          .whereType<int>()
+          .toList(growable: false);
+      if (friendIds.isNotEmpty) {
+        final currentUserId =
+            ref.read(authControllerProvider).value?.user?.id ?? 0;
+        unawaited(() async {
+          final res = await ref
+              .read(challengesRepositoryProvider)
+              .createChallenge(
+                title: name.trim(),
+                durationDays: durationDays,
+                inviteeIds: friendIds,
+                type: friendIds.length == 1 ? 'duel' : 'group',
+              );
+          if (!ref.mounted) return;
+          if (res case Success(data: final serverChallenge)) {
+            final mapped = _mapApiChallenge(
+              serverChallenge,
+              currentUserId: currentUserId,
+            );
+            state = state.map((c) => c.id == id ? mapped : c).toList();
+          }
+        }());
+      }
+    }
+
     return created;
+  }
+
+  static WalkChallenge _mapApiChallenge(
+    ApiChallenge c, {
+    required int currentUserId,
+    ChallengeStatus? forcedStatus,
+  }) {
+    final status = forcedStatus ??
+        switch (c.status) {
+          'pending' => ChallengeStatus.invite,
+          'completed' || 'cancelled' => ChallengeStatus.past,
+          _ => c.myStatus == 'invited'
+              ? ChallengeStatus.invite
+              : ChallengeStatus.active,
+        };
+
+    final ChallengeOutcome? outcome;
+    if (status == ChallengeStatus.past) {
+      if (c.isTie) {
+        outcome = ChallengeOutcome.tie;
+      } else if (c.winnerUserId != null && c.winnerUserId == currentUserId) {
+        outcome = ChallengeOutcome.win;
+      } else {
+        outcome = ChallengeOutcome.loss;
+      }
+    } else {
+      outcome = null;
+    }
+
+    final participants = c.participants.map((p) {
+      final isMe = p.isMe || p.userId == currentUserId;
+      final name = isMe
+          ? 'You'
+          : (p.name.isNotEmpty ? p.name : (p.username ?? 'Walker'));
+      final daily = c.daysBreakdown.isEmpty
+          ? <int>[p.todaySteps > 0 ? p.todaySteps : p.totalSteps]
+          : c.daysBreakdown
+              .map((d) => d.stepsByUserId[p.userId] ?? 0)
+              .toList(growable: false);
+      return ChallengeParticipant(
+        id: p.userId.toString(),
+        name: name,
+        initial: name[0].toUpperCase(),
+        accent: FriendAccent.values[p.userId % FriendAccent.values.length],
+        steps: p.totalSteps,
+        dailySteps: daily,
+        isMe: isMe,
+      );
+    }).toList(growable: false);
+
+    final daysLeft = c.timeLeftSeconds > 0
+        ? (c.timeLeftSeconds / 86400).ceil()
+        : (status == ChallengeStatus.past ? 0 : c.durationDays);
+
+    final creatorName = c.creatorName;
+    return WalkChallenge(
+      id: c.id.toString(),
+      name: c.title,
+      durationDays: c.durationDays,
+      daysLeft: daysLeft,
+      targetSteps: c.durationDays * 8000,
+      status: status,
+      outcome: outcome,
+      inviterName: creatorName,
+      inviterInitial:
+          creatorName != null && creatorName.isNotEmpty
+              ? creatorName[0].toUpperCase()
+              : null,
+      participants: participants,
+    );
   }
 }
 

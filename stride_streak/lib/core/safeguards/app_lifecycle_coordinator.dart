@@ -109,6 +109,7 @@ class _AppLifecycleCoordinatorState
     _subscribedUserId = user.id;
 
     unawaited(realtime.connect());
+    unawaited(ref.read(unreadCountsProvider.notifier).refreshFromServer());
     _userChannelUnsub = realtime.subscribeScoped(
       RealtimeService.userChannel(user.id),
       fallbackPoller: () {
@@ -120,10 +121,27 @@ class _AppLifecycleCoordinatorState
   }
 
   void _handleRealtimeEvent(RealtimeMessage msg) {
+    final subscribedId = _subscribedUserId;
+    if (subscribedId != null &&
+        msg.channelName.isNotEmpty &&
+        msg.channelName != RealtimeService.userChannel(subscribedId)) {
+      return;
+    }
+
     final event = msg.eventName.toLowerCase();
     final counts = ref.read(unreadCountsProvider.notifier);
     if (event.contains('cheer')) {
-      counts.incrementCheers();
+      final serverCheers = (msg.payload['unread_cheers_count'] as num?)?.toInt();
+      final serverNotifs =
+          (msg.payload['unread_notifications_count'] as num?)?.toInt();
+      if (serverCheers != null || serverNotifs != null) {
+        counts.syncFromServerCounts(
+          unreadCheers: serverCheers,
+          unreadNotifications: serverNotifs,
+        );
+      } else {
+        counts.incrementCheers();
+      }
     } else if (event.contains('badge')) {
       counts.incrementUnseenBadges();
     } else if (event.contains('notification')) {

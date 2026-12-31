@@ -1,7 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/config/app_config.dart';
 import '../../../../core/mock/mock_data.dart';
+import '../../../../core/network/result.dart';
+import '../../../auth/presentation/auth_controller.dart';
+import '../../data/cheers_notifications_repository.dart';
 import '../../domain/cheer_models.dart';
 
 @immutable
@@ -30,8 +36,21 @@ class CheersState {
 }
 
 class CheersController extends Notifier<CheersState> {
+  bool get _useLiveApi {
+    final config = ref.read(appConfigProvider);
+    final user = ref.read(authControllerProvider).value?.user;
+    return !config.useMocks && user != null;
+  }
+
   @override
   CheersState build() {
+    final config = ref.watch(appConfigProvider);
+    final user = ref.watch(authControllerProvider).value?.user;
+    if (!config.useMocks && user != null) {
+      unawaited(_hydrateFromServer());
+      return const CheersState(groups: <CheerInboxGroup>[], sentCheers: {});
+    }
+
     final now = DateTime.now();
     return CheersState(
       sentCheers: const {},
@@ -139,9 +158,21 @@ class CheersController extends Notifier<CheersState> {
     );
   }
 
+  Future<void> _hydrateFromServer() async {
+    final res = await ref
+        .read(cheersNotificationsRepositoryProvider)
+        .getReceivedCheerGroups();
+    if (!ref.mounted) return;
+    if (res case Success(data: final page)) {
+      final mapped = page.items.map(_mapApiGroup).toList(growable: false);
+      state = state.copyWith(groups: mapped);
+    }
+  }
+
   void sendCheer(
     String targetId, {
     CheerReaction reaction = CheerReaction.clap,
+    int? postId,
   }) {
     state = state.copyWith(
       sentCheers: {
@@ -149,6 +180,16 @@ class CheersController extends Notifier<CheersState> {
         targetId: reaction,
       },
     );
+    final numericUserId = int.tryParse(targetId);
+    if (_useLiveApi && numericUserId != null) {
+      unawaited(
+        ref.read(cheersNotificationsRepositoryProvider).sendCheer(
+              numericUserId,
+              type: reaction.name,
+              postId: postId,
+            ),
+      );
+    }
   }
 
   void markRead(String groupId) {
@@ -157,12 +198,20 @@ class CheersController extends Notifier<CheersState> {
           .map((g) => g.id == groupId ? g.copyWith(isUnread: false) : g)
           .toList(),
     );
+    if (_useLiveApi) {
+      unawaited(ref.read(cheersNotificationsRepositoryProvider).markCheersRead());
+      ref.read(unreadCountsProvider.notifier).clearCheers();
+    }
   }
 
   void markAllRead() {
     state = state.copyWith(
       groups: state.groups.map((g) => g.copyWith(isUnread: false)).toList(),
     );
+    if (_useLiveApi) {
+      unawaited(ref.read(cheersNotificationsRepositoryProvider).markCheersRead());
+      ref.read(unreadCountsProvider.notifier).clearCheers();
+    }
   }
 
   void addMockIncomingCheer({
@@ -186,11 +235,64 @@ class CheersController extends Notifier<CheersState> {
     );
     state = state.copyWith(groups: [item, ...state.groups]);
   }
+
+  static CheerReaction _parseReaction(String raw) {
+    return switch (raw.toLowerCase()) {
+      'clap' => CheerReaction.clap,
+      'muscle' => CheerReaction.muscle,
+      'heart' => CheerReaction.heart,
+      _ => CheerReaction.fire,
+    };
+  }
+
+  static CheerInboxGroup _mapApiGroup(ApiCheerGroup g) {
+    final senders = g.cheers.map((c) {
+      final name = c.senderName.isNotEmpty
+          ? c.senderName
+          : (c.senderUsername ?? 'Walker');
+      return CheerSender(
+        name: name,
+        initial: name[0].toUpperCase(),
+        accent: FriendAccent.values[c.senderId % FriendAccent.values.length],
+        reaction: _parseReaction(c.type),
+      );
+    }).toList(growable: false);
+
+    final reactions = senders.map((s) => s.reaction).toSet().toList();
+    final firstName = senders.isNotEmpty ? senders.first.name : 'A friend';
+    final others = (g.count - 1).clamp(0, 9999);
+    final targetLabel = g.streakDays > 0
+        ? 'your ${g.streakDays}-day streak!'
+        : (g.postId != null ? 'your walk post!' : 'your steps!');
+    final summary = others > 0
+        ? '$firstName and $others others cheered $targetLabel'
+        : '$firstName cheered $targetLabel';
+
+    return CheerInboxGroup(
+      id: '${g.date}_${g.targetKey}',
+      summary: summary,
+      senders: senders,
+      reactions: reactions.isEmpty ? const [CheerReaction.fire] : reactions,
+      createdAt: (g.latestAt ?? DateTime.now().toUtc()).toLocal(),
+      isUnread: g.unreadCount > 0,
+    );
+  }
 }
 
 final cheersControllerProvider =
     NotifierProvider<CheersController, CheersState>(CheersController.new);
 
 final cheersUnreadCountProvider = Provider<int>((ref) {
-  return ref.watch(cheersControllerProvider.select((s) => s.unreadCount));
+  final config = ref.watch(appConfigProvider);
+  final user = ref.watch(authControllerProvider).value?.user;
+  final localUnread = ref.watch(
+    cheersControllerProvider.select((s) => s.unreadCount),
+  );
+  if (!config.useMocks && user != null) {
+    final serverUnread = ref.watch(
+      unreadCountsProvider.select((s) => s.unreadCheers),
+    );
+    return serverUnread > localUnread ? serverUnread : localUnread;
+  }
+  return localUnread;
 });

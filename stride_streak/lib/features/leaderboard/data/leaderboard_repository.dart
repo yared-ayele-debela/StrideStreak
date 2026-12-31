@@ -15,6 +15,9 @@ class ApiLeagueMember {
     this.avatarUrl,
     required this.rank,
     required this.weeklySteps,
+    this.rankChange = 0,
+    this.zone = 'safe',
+    this.streak = 0,
     this.isCurrentUser = false,
   });
 
@@ -25,6 +28,9 @@ class ApiLeagueMember {
   final String? avatarUrl;
   final int rank;
   final int weeklySteps;
+  final int rankChange;
+  final String zone; // promotion | safe | demotion
+  final int streak;
   final bool isCurrentUser;
 
   ApiLeagueMember copyWith({int? rank, int? weeklySteps}) {
@@ -36,6 +42,9 @@ class ApiLeagueMember {
       avatarUrl: avatarUrl,
       rank: rank ?? this.rank,
       weeklySteps: weeklySteps ?? this.weeklySteps,
+      rankChange: rankChange,
+      zone: zone,
+      streak: streak,
       isCurrentUser: isCurrentUser,
     );
   }
@@ -43,6 +52,9 @@ class ApiLeagueMember {
   factory ApiLeagueMember.fromJson(Map<String, dynamic> json) {
     final user = json['user'] is Map
         ? (json['user'] as Map).map((k, v) => MapEntry(k.toString(), v))
+        : const <String, dynamic>{};
+    final streakMap = user['streak'] is Map
+        ? (user['streak'] as Map).map((k, v) => MapEntry(k.toString(), v))
         : const <String, dynamic>{};
     return ApiLeagueMember(
       id: (json['id'] as num?)?.toInt() ?? 0,
@@ -54,6 +66,9 @@ class ApiLeagueMember {
       avatarUrl: (user['avatar_url'] ?? json['avatar_url'])?.toString(),
       rank: (json['rank'] as num?)?.toInt() ?? 0,
       weeklySteps: (json['weekly_steps'] ?? json['steps'] as num?)?.toInt() ?? 0,
+      rankChange: (json['rank_change'] as num?)?.toInt() ?? 0,
+      zone: (json['zone'] as String?) ?? 'safe',
+      streak: (streakMap['current'] as num?)?.toInt() ?? 0,
       isCurrentUser: json['is_me'] as bool? ?? false,
     );
   }
@@ -70,6 +85,11 @@ class ApiLeagueCurrent {
     required this.demotionZoneCount,
     required this.members,
     required this.fetchedAtUtc,
+    this.isJoined = true,
+    this.myRank,
+    this.minStepsToJoin = 1000,
+    this.currentWeeklySteps = 0,
+    this.stepsRemainingToJoin = 0,
   });
 
   final int leagueId;
@@ -80,6 +100,11 @@ class ApiLeagueCurrent {
   final int demotionZoneCount;
   final List<ApiLeagueMember> members;
   final DateTime fetchedAtUtc;
+  final bool isJoined;
+  final int? myRank;
+  final int minStepsToJoin;
+  final int currentWeeklySteps;
+  final int stepsRemainingToJoin;
 
   /// Remaining duration anchored to server `time_left_seconds`.
   Duration remainingAt(DateTime nowUtc) {
@@ -98,6 +123,11 @@ class ApiLeagueCurrent {
       demotionZoneCount: demotionZoneCount,
       members: members ?? this.members,
       fetchedAtUtc: fetchedAtUtc,
+      isJoined: isJoined,
+      myRank: myRank,
+      minStepsToJoin: minStepsToJoin,
+      currentWeeklySteps: currentWeeklySteps,
+      stepsRemainingToJoin: stepsRemainingToJoin,
     );
   }
 
@@ -105,6 +135,35 @@ class ApiLeagueCurrent {
     Map<String, dynamic> json, {
     DateTime? fetchedAtUtc,
   }) {
+    final fetched = (fetchedAtUtc ?? DateTime.now()).toUtc();
+    // Backend returns { data: null, meta: { joined: false, ... } } when user
+    // has not yet reached min_steps_to_join (1,000 steps) this week.
+    if (json.containsKey('data') && json['data'] == null) {
+      final meta = json['meta'] is Map
+          ? (json['meta'] as Map).map((k, v) => MapEntry(k.toString(), v))
+          : const <String, dynamic>{};
+      final currentTier = meta['current_tier'] is Map
+          ? (meta['current_tier'] as Map)
+              .map((k, v) => MapEntry(k.toString(), v))
+          : const <String, dynamic>{};
+      return ApiLeagueCurrent(
+        leagueId: 0,
+        tierName: (currentTier['name'] as String?) ?? 'Bronze',
+        tierRank: (currentTier['rank_order'] as num?)?.toInt() ?? 1,
+        timeLeftSeconds: 0,
+        promotionZoneCount: 0,
+        demotionZoneCount: 0,
+        members: const <ApiLeagueMember>[],
+        fetchedAtUtc: fetched,
+        isJoined: meta['joined'] as bool? ?? false,
+        minStepsToJoin: (meta['min_steps_to_join'] as num?)?.toInt() ?? 1000,
+        currentWeeklySteps:
+            (meta['current_weekly_steps'] as num?)?.toInt() ?? 0,
+        stepsRemainingToJoin:
+            (meta['steps_remaining_to_join'] as num?)?.toInt() ?? 1000,
+      );
+    }
+
     final data = (json['data'] is Map<String, dynamic>)
         ? json['data'] as Map<String, dynamic>
         : json;
@@ -124,14 +183,23 @@ class ApiLeagueCurrent {
         : const <ApiLeagueMember>[];
 
     return ApiLeagueCurrent(
-      leagueId: (data['id'] ?? data['league_id'] as num?)?.toInt() ?? 0,
+      leagueId: (data['league_id'] ?? data['id'] as num?)?.toInt() ?? 0,
       tierName: (tier['name'] ?? data['tier_name'])?.toString() ?? 'Bronze',
-      tierRank: (tier['rank'] ?? data['tier_rank'] as num?)?.toInt() ?? 1,
+      tierRank: (tier['rank_order'] ?? tier['rank'] ?? data['tier_rank'] as num?)
+              ?.toInt() ??
+          1,
       timeLeftSeconds: (data['time_left_seconds'] as num?)?.toInt() ?? 0,
-      promotionZoneCount: (data['promotion_count'] as num?)?.toInt() ?? 5,
-      demotionZoneCount: (data['demotion_count'] as num?)?.toInt() ?? 5,
+      promotionZoneCount:
+          (data['promotion_zone_size'] ?? data['promotion_count'] as num?)
+                  ?.toInt() ??
+              5,
+      demotionZoneCount:
+          (data['demotion_zone_size'] ?? data['demotion_count'] as num?)
+                  ?.toInt() ??
+              5,
+      myRank: (data['my_rank'] as num?)?.toInt(),
       members: members,
-      fetchedAtUtc: (fetchedAtUtc ?? DateTime.now()).toUtc(),
+      fetchedAtUtc: fetched,
     );
   }
 }
@@ -158,13 +226,23 @@ class ApiLeagueResult {
     final data = (json['data'] is Map<String, dynamic>)
         ? json['data'] as Map<String, dynamic>
         : json;
+    final tierMap = data['tier'] is Map
+        ? (data['tier'] as Map).map((k, v) => MapEntry(k.toString(), v))
+        : const <String, dynamic>{};
+    final newTierMap = data['new_tier'] is Map
+        ? (data['new_tier'] as Map).map((k, v) => MapEntry(k.toString(), v))
+        : const <String, dynamic>{};
+    final fromTier =
+        (tierMap['name'] ?? data['from_tier'])?.toString() ?? 'Bronze';
+    final toTier =
+        (newTierMap['name'] ?? data['to_tier'])?.toString() ?? fromTier;
     return ApiLeagueResult(
       leagueMemberId:
-          (data['league_member_id'] ?? data['id'] as num?)?.toInt() ?? 0,
-      outcome: (data['outcome'] as String?) ?? 'stayed',
+          (data['id'] ?? data['league_member_id'] as num?)?.toInt() ?? 0,
+      outcome: (data['result'] ?? data['outcome'])?.toString() ?? 'stayed',
       finalRank: (data['final_rank'] as num?)?.toInt() ?? 1,
-      fromTier: (data['from_tier'] as String?) ?? 'Bronze',
-      toTier: (data['to_tier'] as String?) ?? 'Bronze',
+      fromTier: fromTier,
+      toTier: toTier,
       weeklySteps: (data['weekly_steps'] as num?)?.toInt() ?? 0,
     );
   }
@@ -260,7 +338,8 @@ class RemoteLeaderboardRepository implements LeaderboardRepository {
         queryParameters: <String, dynamic>{'period': period},
         cancelToken: cancelToken,
       );
-      return _parseMembers(res.data?['data']);
+      final data = res.data?['data'];
+      return _parseMembers(data is Map ? data['entries'] : data);
     });
   }
 
@@ -275,7 +354,8 @@ class RemoteLeaderboardRepository implements LeaderboardRepository {
         queryParameters: <String, dynamic>{'period': period},
         cancelToken: cancelToken,
       );
-      return _parseMembers(res.data?['data']);
+      final data = res.data?['data'];
+      return _parseMembers(data is Map ? data['entries'] : data);
     });
   }
 

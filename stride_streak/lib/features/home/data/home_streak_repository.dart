@@ -151,6 +151,30 @@ class HomeWeekStripDayDto {
 
 /// DTO for `GET /api/v1/streak?month=YYYY-MM`.
 @immutable
+class StreakFreezeHistoryDto {
+  const StreakFreezeHistoryDto({
+    required this.id,
+    this.earnedAt,
+    this.usedOn,
+    this.earnedForStreak,
+  });
+
+  final int id;
+  final String? earnedAt;
+  final String? usedOn;
+  final int? earnedForStreak;
+
+  factory StreakFreezeHistoryDto.fromJson(Map<String, dynamic> json) {
+    return StreakFreezeHistoryDto(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      earnedAt: json['earned_at'] as String?,
+      usedOn: json['used_on'] as String?,
+      earnedForStreak: (json['earned_for_streak'] as num?)?.toInt(),
+    );
+  }
+}
+
+@immutable
 class StreakOverviewDto {
   const StreakOverviewDto({
     required this.current,
@@ -159,8 +183,11 @@ class StreakOverviewDto {
     required this.freezesAvailable,
     required this.month,
     required this.history,
+    this.lastGoalDate,
     this.nextMilestoneTarget = 7,
     this.nextMilestoneRemaining = 7,
+    this.nextMilestoneProgressPercent = 0,
+    this.freezeHistory = const <StreakFreezeHistoryDto>[],
     this.rawJson = const <String, dynamic>{},
   });
 
@@ -170,8 +197,11 @@ class StreakOverviewDto {
   final int freezesAvailable;
   final String month;
   final List<StreakCalendarDayDto> history;
+  final String? lastGoalDate;
   final int nextMilestoneTarget;
   final int nextMilestoneRemaining;
+  final double nextMilestoneProgressPercent;
+  final List<StreakFreezeHistoryDto> freezeHistory;
   final Map<String, dynamic> rawJson;
 
   factory StreakOverviewDto.fromJson(Map<String, dynamic> json) {
@@ -189,6 +219,17 @@ class StreakOverviewDto {
             )
             .toList(growable: false)
         : const <StreakCalendarDayDto>[];
+    final rawFreezes = data['freeze_history'];
+    final freezeHistory = rawFreezes is List
+        ? rawFreezes
+            .whereType<Map>()
+            .map(
+              (m) => StreakFreezeHistoryDto.fromJson(
+                m.map((k, v) => MapEntry(k.toString(), v)),
+              ),
+            )
+            .toList(growable: false)
+        : const <StreakFreezeHistoryDto>[];
     final milestone = data['next_milestone'] is Map
         ? (data['next_milestone'] as Map)
             .map((k, v) => MapEntry(k.toString(), v))
@@ -201,8 +242,12 @@ class StreakOverviewDto {
       freezesAvailable: (data['freezes_available'] as num?)?.toInt() ?? 0,
       month: (data['month'] as String?) ?? '',
       history: history,
+      lastGoalDate: data['last_goal_date'] as String?,
       nextMilestoneTarget: (milestone['target'] as num?)?.toInt() ?? 7,
       nextMilestoneRemaining: (milestone['remaining'] as num?)?.toInt() ?? 0,
+      nextMilestoneProgressPercent:
+          (milestone['progress_percent'] as num?)?.toDouble() ?? 0,
+      freezeHistory: freezeHistory,
       rawJson: data,
     );
   }

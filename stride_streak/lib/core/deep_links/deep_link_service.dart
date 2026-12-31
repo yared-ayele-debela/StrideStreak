@@ -16,15 +16,19 @@ import '../widgets/widgets.dart';
 /// - `https://{domain}/c/{code}` -> `/c/{code}`
 abstract final class DeepLinkParser {
   static String? resolveInternalRoute(Uri uri) {
-    // Custom scheme: stridestreak://challenge/{id}
+    // Custom scheme: stridestreak://challenge/{id} or stridestreak://reset-password
     if (uri.scheme.toLowerCase() == 'stridestreak') {
-      if (uri.host.toLowerCase() == 'challenge' && uri.pathSegments.isNotEmpty) {
+      final host = uri.host.toLowerCase();
+      if (host == 'challenge' && uri.pathSegments.isNotEmpty) {
         final id = uri.pathSegments.first.trim();
         if (id.isNotEmpty) {
           return uri.queryParameters['invite'] == '1'
               ? AppRoutes.challengeInvitePath(id)
               : AppRoutes.challengeDetailPath(id);
         }
+      }
+      if (host == 'reset-password') {
+        return AppRoutes.auth;
       }
       return null;
     }

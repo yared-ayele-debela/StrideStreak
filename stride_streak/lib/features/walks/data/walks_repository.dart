@@ -20,8 +20,13 @@ class ApiWalk {
     required this.endedAt,
     required this.distanceM,
     required this.durationSeconds,
+    this.avgPaceSecondsPerKm,
     this.steps = 0,
     this.calories = 0,
+    this.routePolyline,
+    this.previewPolyline,
+    this.isValid = true,
+    this.privacyTrimmed = false,
     this.routePoints = const <Map<String, dynamic>>[],
     this.title,
   });
@@ -31,22 +36,77 @@ class ApiWalk {
   final DateTime endedAt;
   final int distanceM;
   final int durationSeconds;
+  final int? avgPaceSecondsPerKm;
   final int steps;
   final int calories;
+  final String? routePolyline;
+  final String? previewPolyline;
+  final bool isValid;
+  final bool privacyTrimmed;
   final List<Map<String, dynamic>> routePoints;
   final String? title;
+
+  /// Decodes a precision-5 Google Encoded Polyline string returned by Laravel's
+  /// `WalkResource` (`route_polyline` / `preview_polyline`) into `{lat, lng}` maps.
+  static List<Map<String, dynamic>> decodePolyline(String encoded) {
+    if (encoded.isEmpty) return const <Map<String, dynamic>>[];
+    final points = <Map<String, dynamic>>[];
+    var index = 0;
+    var lat = 0;
+    var lng = 0;
+
+    while (index < encoded.length) {
+      var shift = 0;
+      var result = 0;
+      int b;
+      do {
+        if (index >= encoded.length) return points;
+        b = encoded.codeUnitAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20);
+      final dLat = (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
+      lat += dLat;
+
+      shift = 0;
+      result = 0;
+      do {
+        if (index >= encoded.length) return points;
+        b = encoded.codeUnitAt(index++) - 63;
+        result |= (b & 0x1f) << shift;
+        shift += 5;
+      } while (b >= 0x20);
+      final dLng = (result & 1) != 0 ? ~(result >> 1) : (result >> 1);
+      lng += dLng;
+
+      points.add(<String, dynamic>{
+        'lat': lat / 1e5,
+        'lng': lng / 1e5,
+      });
+    }
+    return points;
+  }
 
   factory ApiWalk.fromJson(Map<String, dynamic> json) {
     final data = (json['data'] is Map<String, dynamic>)
         ? json['data'] as Map<String, dynamic>
         : json;
+    final routePolyline = data['route_polyline'] as String?;
+    final previewPolyline = data['preview_polyline'] as String?;
     final rawRoute = data['route'] ?? data['points'];
-    final points = rawRoute is List
-        ? rawRoute
-              .whereType<Map>()
-              .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
-              .toList(growable: false)
-        : const <Map<String, dynamic>>[];
+    List<Map<String, dynamic>> points;
+    if (rawRoute is List) {
+      points = rawRoute
+          .whereType<Map>()
+          .map((m) => m.map((k, v) => MapEntry(k.toString(), v)))
+          .toList(growable: false);
+    } else if (routePolyline != null && routePolyline.isNotEmpty) {
+      points = decodePolyline(routePolyline);
+    } else if (previewPolyline != null && previewPolyline.isNotEmpty) {
+      points = decodePolyline(previewPolyline);
+    } else {
+      points = const <Map<String, dynamic>>[];
+    }
 
     return ApiWalk(
       id: (data['id'] as num?)?.toInt() ?? 0,
@@ -61,8 +121,13 @@ class ApiWalk {
         final rawDuration = data['duration_s'] ?? data['duration_seconds'];
         return (rawDuration as num?)?.toInt() ?? 0;
       })(),
+      avgPaceSecondsPerKm: (data['avg_pace_s_per_km'] as num?)?.toInt(),
       steps: (data['steps'] as num?)?.toInt() ?? 0,
       calories: (data['calories'] as num?)?.toInt() ?? 0,
+      routePolyline: routePolyline,
+      previewPolyline: previewPolyline,
+      isValid: data['is_valid'] as bool? ?? true,
+      privacyTrimmed: data['privacy_trimmed'] as bool? ?? false,
       routePoints: points,
       title: data['title'] as String?,
     );
@@ -153,6 +218,13 @@ class RemoteWalksRepository implements WalksRepository {
         case Failure(error: final err):
           if (err is UnauthorizedException) {
             return uploaded;
+          }
+          // Drop permanently invalid 4xx walks instead of retrying forever.
+          if (err is ValidationException ||
+              err is ForbiddenException ||
+              err is NotFoundException) {
+            await _db.pendingWalksDao.delete(row.id);
+            continue;
           }
           final nextAttempt = row.attempts + 1;
           final backoff = StepSyncService.computeBackoff(nextAttempt);
@@ -256,7 +328,10 @@ class MockWalksRepository implements WalksRepository {
         startedAt: now.subtract(const Duration(minutes: 20)),
         endedAt: now,
         distanceM: (payload['distance_m'] as num?)?.toInt() ?? 1500,
-        durationSeconds: (payload['duration_seconds'] as num?)?.toInt() ?? 1200,
+        durationSeconds:
+            (payload['duration_s'] ?? payload['duration_seconds'] as num?)
+                ?.toInt() ??
+            1200,
       ),
     );
   }

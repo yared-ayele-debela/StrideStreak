@@ -102,6 +102,39 @@ class ApiFollowRequest {
   }
 }
 
+@immutable
+class ApiRecentSearch {
+  const ApiRecentSearch({
+    required this.id,
+    this.query,
+    this.user,
+    this.updatedAt,
+  });
+
+  final int id;
+  final String? query;
+  final ApiUserSummary? user;
+  final DateTime? updatedAt;
+
+  String get displayLabel => query ?? user?.username ?? user?.name ?? '';
+
+  factory ApiRecentSearch.fromJson(Map<String, dynamic> json) {
+    final userRaw = json['user'];
+    final updatedRaw = json['updated_at'] as String?;
+    return ApiRecentSearch(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      query: json['query'] as String?,
+      user: userRaw is Map
+          ? ApiUserSummary.fromJson(
+              userRaw.map((k, v) => MapEntry(k.toString(), v)),
+            )
+          : null,
+      updatedAt:
+          updatedRaw != null ? DateTime.tryParse(updatedRaw)?.toUtc() : null,
+    );
+  }
+}
+
 abstract interface class SocialGraphRepository {
   Future<Result<Paginated<ApiUserSummary>>> searchUsers(
     String query, {
@@ -111,10 +144,22 @@ abstract interface class SocialGraphRepository {
   });
 
   Future<Result<List<ApiUserSummary>>> getSuggested({CancelToken? cancelToken});
+  Future<Result<ApiUserSummary>> getUser(
+    int userId, {
+    CancelToken? cancelToken,
+  });
 
   Future<Result<List<String>>> getRecentSearches({CancelToken? cancelToken});
-  Future<Result<void>> saveRecentSearch(String query);
+  Future<Result<List<ApiRecentSearch>>> getRecentSearchItems({
+    CancelToken? cancelToken,
+  });
+  Future<Result<void>> saveRecentSearch(String query, {int? searchedUserId});
+  Future<Result<void>> deleteRecentSearch(int recentSearchId);
   Future<Result<void>> clearRecentSearches();
+  Future<Result<List<Map<String, dynamic>>>> getFriendsWalkingNow({
+    int limit = 15,
+    CancelToken? cancelToken,
+  });
 
   Future<Result<String>> followUser(int userId);
   Future<Result<void>> unfollowUser(int userId);
@@ -197,7 +242,37 @@ class RemoteSocialGraphRepository implements SocialGraphRepository {
   }
 
   @override
-  Future<Result<List<String>>> getRecentSearches({CancelToken? cancelToken}) {
+  Future<Result<ApiUserSummary>> getUser(
+    int userId, {
+    CancelToken? cancelToken,
+  }) {
+    return guard(() async {
+      final res = await _api.get<Map<String, dynamic>>(
+        '/users/$userId',
+        cancelToken: cancelToken,
+      );
+      return ApiUserSummary.fromJson(_asMap(res.data?['data'] ?? res.data));
+    });
+  }
+
+  @override
+  Future<Result<List<String>>> getRecentSearches({CancelToken? cancelToken}) async {
+    final res = await getRecentSearchItems(cancelToken: cancelToken);
+    return switch (res) {
+      Success(data: final items) => Success(
+          items
+              .map((e) => e.displayLabel)
+              .where((s) => s.isNotEmpty)
+              .toList(growable: false),
+        ),
+      Failure(error: final err) => Failure(err),
+    };
+  }
+
+  @override
+  Future<Result<List<ApiRecentSearch>>> getRecentSearchItems({
+    CancelToken? cancelToken,
+  }) {
     return guard(() async {
       final res = await _api.get<Map<String, dynamic>>(
         '/me/recent-searches',
@@ -206,21 +281,36 @@ class RemoteSocialGraphRepository implements SocialGraphRepository {
       final list = res.data?['data'];
       if (list is List) {
         return list
-            .map((e) => e is Map ? (e['query']?.toString() ?? '') : e.toString())
-            .where((s) => s.isNotEmpty)
+            .whereType<Map>()
+            .map((e) => ApiRecentSearch.fromJson(_asMap(e)))
             .toList(growable: false);
       }
-      return const <String>[];
+      return const <ApiRecentSearch>[];
     });
   }
 
   @override
-  Future<Result<void>> saveRecentSearch(String query) {
+  Future<Result<void>> saveRecentSearch(String query, {int? searchedUserId}) {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty && searchedUserId == null) {
+      return Future.value(const Success(null));
+    }
     return guard(() async {
       await _api.post<Map<String, dynamic>>(
         '/me/recent-searches',
-        data: <String, dynamic>{'query': query.trim()},
+        data: <String, dynamic>{
+          if (trimmed.isNotEmpty)
+            'query': trimmed.length > 80 ? trimmed.substring(0, 80) : trimmed,
+          if (searchedUserId != null) 'searched_user_id': searchedUserId,
+        },
       );
+    });
+  }
+
+  @override
+  Future<Result<void>> deleteRecentSearch(int recentSearchId) {
+    return guard(() async {
+      await _api.delete<void>('/me/recent-searches/$recentSearchId');
     });
   }
 
@@ -228,6 +318,25 @@ class RemoteSocialGraphRepository implements SocialGraphRepository {
   Future<Result<void>> clearRecentSearches() {
     return guard(() async {
       await _api.delete<void>('/me/recent-searches');
+    });
+  }
+
+  @override
+  Future<Result<List<Map<String, dynamic>>>> getFriendsWalkingNow({
+    int limit = 15,
+    CancelToken? cancelToken,
+  }) {
+    return guard(() async {
+      final res = await _api.get<Map<String, dynamic>>(
+        '/friends/walking-now',
+        queryParameters: <String, dynamic>{'limit': limit.clamp(1, 50)},
+        cancelToken: cancelToken,
+      );
+      final list = res.data?['data'];
+      if (list is List) {
+        return list.whereType<Map>().map(_asMap).toList(growable: false);
+      }
+      return const <Map<String, dynamic>>[];
     });
   }
 
@@ -361,7 +470,7 @@ class RemoteSocialGraphRepository implements SocialGraphRepository {
         data: <String, dynamic>{
           'reason': reason,
           if (details != null && details.trim().isNotEmpty)
-            'details': details.trim(),
+            'note': details.trim(),
         },
       );
     });
@@ -434,17 +543,47 @@ class MockSocialGraphRepository implements SocialGraphRepository {
       const Success(_mockUsers);
 
   @override
+  Future<Result<ApiUserSummary>> getUser(
+    int userId, {
+    CancelToken? cancelToken,
+  }) async =>
+      Success(_mockUsers.firstWhere((u) => u.id == userId, orElse: () => _mockUsers.first));
+
+  @override
   Future<Result<List<String>>> getRecentSearches({
     CancelToken? cancelToken,
   }) async =>
       const Success(<String>['maya', 'liam']);
 
   @override
-  Future<Result<void>> saveRecentSearch(String query) async =>
+  Future<Result<List<ApiRecentSearch>>> getRecentSearchItems({
+    CancelToken? cancelToken,
+  }) async =>
+      const Success(<ApiRecentSearch>[
+        ApiRecentSearch(id: 1, query: 'maya'),
+        ApiRecentSearch(id: 2, query: 'liam'),
+      ]);
+
+  @override
+  Future<Result<void>> saveRecentSearch(
+    String query, {
+    int? searchedUserId,
+  }) async =>
+      const Success(null);
+
+  @override
+  Future<Result<void>> deleteRecentSearch(int recentSearchId) async =>
       const Success(null);
 
   @override
   Future<Result<void>> clearRecentSearches() async => const Success(null);
+
+  @override
+  Future<Result<List<Map<String, dynamic>>>> getFriendsWalkingNow({
+    int limit = 15,
+    CancelToken? cancelToken,
+  }) async =>
+      const Success(<Map<String, dynamic>>[]);
 
   @override
   Future<Result<String>> followUser(int userId) async =>

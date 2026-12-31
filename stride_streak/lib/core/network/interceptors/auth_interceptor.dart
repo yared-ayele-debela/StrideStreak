@@ -38,6 +38,8 @@ class AuthInterceptor extends Interceptor {
     '/auth/google',
     '/auth/forgot-password',
     '/auth/reset-password',
+    '/usernames/check',
+    '/legal/versions',
   ];
 
   final Dio _dio;

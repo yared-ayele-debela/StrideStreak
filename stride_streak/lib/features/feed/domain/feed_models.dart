@@ -105,6 +105,7 @@ class FeedPost {
     this.cheerCount = 0,
     this.isCheered = false,
     this.comments = const [],
+    this.serverCommentCount,
     this.photoTheme = PostPhotoTheme.sunrisePark,
     this.photoBytes,
     this.imageUrl,
@@ -137,6 +138,7 @@ class FeedPost {
   final int cheerCount;
   final bool isCheered;
   final List<FeedComment> comments;
+  final int? serverCommentCount;
 
   // Photo post fields
   final PostPhotoTheme photoTheme;
@@ -162,10 +164,14 @@ class FeedPost {
   final String? walkRouteName;
 
   /// Total count of top-level comments plus nested replies.
-  int get totalCommentCount => comments.fold<int>(
-        0,
-        (sum, comment) => sum + 1 + comment.replies.length,
-      );
+  int get totalCommentCount {
+    final loaded = comments.fold<int>(
+      0,
+      (sum, comment) => sum + 1 + comment.replies.length,
+    );
+    final server = serverCommentCount ?? 0;
+    return loaded > server ? loaded : server;
+  }
 
   /// Stable Hero tag for transitioning the post media into [PostDetailScreen].
   String heroTag(String scope) => 'feed-post-hero-$scope-$id';
@@ -186,6 +192,7 @@ class FeedPost {
     int? cheerCount,
     bool? isCheered,
     List<FeedComment>? comments,
+    int? serverCommentCount,
     PostPhotoTheme? photoTheme,
     Uint8List? photoBytes,
     String? imageUrl,
@@ -218,6 +225,7 @@ class FeedPost {
       cheerCount: cheerCount ?? this.cheerCount,
       isCheered: isCheered ?? this.isCheered,
       comments: comments ?? this.comments,
+      serverCommentCount: serverCommentCount ?? this.serverCommentCount,
       photoTheme: photoTheme ?? this.photoTheme,
       photoBytes: photoBytes ?? this.photoBytes,
       imageUrl: imageUrl ?? this.imageUrl,

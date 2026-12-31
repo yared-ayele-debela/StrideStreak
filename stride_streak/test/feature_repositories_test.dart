@@ -518,4 +518,325 @@ void main() {
       expect(walk.dataOrNull!.durationSeconds, 1800);
     },
   );
+
+  test(
+    'Regression: parses real Laravel JsonResource formats across all fixed endpoints',
+    () async {
+      final api = buildClient((options) async {
+        switch (options.path) {
+          case '/feed':
+            return _json({
+              'data': [
+                {
+                  'id': 50,
+                  'type': 'manual',
+                  'caption': 'Morning loop',
+                  'visibility': 'public',
+                  'likes_count': 7,
+                  'comments_count': 3,
+                  'liked_by_me': true,
+                  'author': {
+                    'id': 9,
+                    'name': 'Maya Miles',
+                    'username': 'maya_miles',
+                    'avatar_url': 'https://cdn.example.com/a.jpg',
+                    'streak': {'current': 15, 'longest': 22},
+                  },
+                  'created_at': '2026-12-26T08:00:00Z',
+                },
+              ],
+              'meta': {'next_cursor': null, 'has_more': false},
+            });
+          case '/posts/50/comments':
+            return _json({
+              'data': [
+                {
+                  'id': 88,
+                  'post_id': 50,
+                  'parent_id': null,
+                  'body': 'Nice walk!',
+                  'likes_count': 2,
+                  'liked_by_me': false,
+                  'replies_count': 1,
+                  'author': {
+                    'id': 12,
+                    'name': 'Leo',
+                    'username': 'leo_w',
+                    'streak': {'current': 6, 'longest': 10},
+                  },
+                  'replies': [
+                    {
+                      'id': 89,
+                      'post_id': 50,
+                      'parent_id': 88,
+                      'body': 'Thanks!',
+                      'likes_count': 1,
+                      'liked_by_me': true,
+                      'author': {'id': 9, 'name': 'Maya Miles'},
+                    },
+                  ],
+                },
+              ],
+              'meta': {'next_cursor': null, 'has_more': false},
+            });
+          case '/badges':
+            return _json({
+              'data': [
+                {
+                  'id': 1,
+                  'key': 'first_10k_day',
+                  'name': '10K Day',
+                  'description': 'Walk 10,000 steps in a day',
+                  'icon': 'bolt',
+                  'tier': 'silver',
+                  'threshold': 10000,
+                  'earned': false,
+                  'progress': {
+                    'current': 6500,
+                    'threshold': 10000,
+                    'percent': 65.0,
+                  },
+                },
+              ],
+            });
+          case '/users/42/profile':
+            return _json({
+              'data': {
+                'id': 42,
+                'name': 'Private Walker',
+                'username': 'private_w',
+                'is_private': true,
+                'locked': true,
+                'follow_status': 'none',
+                'followers_count': 10,
+                'following_count': 5,
+              },
+            });
+          case '/users/42/report':
+            final body = options.data as Map<String, dynamic>;
+            expect(body['reason'], 'spam');
+            expect(body['note'], 'Fake steps');
+            expect(body.containsKey('details'), isFalse);
+            return _json({'data': {'id': 1}}, status: 201);
+          case '/leaderboard/friends':
+          case '/leaderboard/global':
+            return _json({
+              'data': {
+                'period': 'week',
+                'my_rank': 1,
+                'entries': [
+                  {
+                    'rank': 1,
+                    'steps': 32000,
+                    'is_me': true,
+                    'user': {
+                      'id': 9,
+                      'name': 'Maya Miles',
+                      'username': 'maya_miles',
+                      'streak': {'current': 15, 'longest': 22},
+                    },
+                  },
+                ],
+              },
+            });
+          case '/league/current':
+            return _json({
+              'data': {
+                'league_id': 77,
+                'tier': {'id': 3, 'key': 'gold', 'name': 'Gold', 'rank_order': 3},
+                'time_left_seconds': 7200,
+                'promotion_zone_size': 3,
+                'demotion_zone_size': 4,
+                'my_rank': 2,
+                'members': [
+                  {
+                    'rank': 2,
+                    'rank_change': 1,
+                    'weekly_steps': 25000,
+                    'zone': 'promotion',
+                    'is_me': true,
+                    'user': {'id': 9, 'name': 'Maya Miles'},
+                  },
+                ],
+              },
+            });
+          case '/league/result/latest':
+            return _json({
+              'data': {
+                'id': 301,
+                'final_rank': 2,
+                'weekly_steps': 48000,
+                'result': 'promoted',
+                'tier': {'name': 'Silver'},
+                'new_tier': {'name': 'Gold'},
+              },
+            });
+          case '/cheers/received':
+            return _json({
+              'data': [
+                {
+                  'date': '2026-12-26',
+                  'target_key': 'profile',
+                  'streak_days': 15,
+                  'count': 1,
+                  'unread_count': 1,
+                  'latest_at': '2026-12-26T09:00:00Z',
+                  'cheers': [
+                    {
+                      'id': 11,
+                      'type': 'fire',
+                      'read': false,
+                      'from_user': {'id': 12, 'name': 'Leo', 'username': 'leo_w'},
+                      'created_at': '2026-12-26T09:00:00Z',
+                    },
+                  ],
+                },
+              ],
+              'meta': {'next_cursor': null, 'has_more': false},
+            });
+          case '/challenges/5':
+            return _json({
+              'data': {
+                'id': 5,
+                'name': 'City Duel',
+                'type': 'duel',
+                'status': 'completed',
+                'duration_days': 3,
+                'winner_id': 9,
+                'share_code': 'DUEL5',
+                'participants': [
+                  {
+                    'user_id': 9,
+                    'status': 'accepted',
+                    'rank': 1,
+                    'total_steps': 28000,
+                    'is_me': true,
+                    'user': {'id': 9, 'name': 'Maya Miles'},
+                  },
+                  {
+                    'user_id': 12,
+                    'status': 'invited',
+                    'rank': null,
+                    'total_steps': 0,
+                    'is_me': false,
+                    'user': {'id': 12, 'name': 'Leo'},
+                  },
+                ],
+                'days_breakdown': [
+                  {
+                    'date': '2026-12-26',
+                    'participants': [
+                      {'user_id': 9, 'steps': 9500},
+                    ],
+                  },
+                ],
+              },
+            });
+          case '/challenges/5/share':
+            return _json({
+              'data': {
+                'challenge_id': 5,
+                'code': 'DUEL5',
+                'share_url': 'https://stridestreak.app/c/DUEL5',
+                'deep_link': 'stridestreak://challenge/5',
+              },
+            });
+          case '/walks':
+            return _json({
+              'data': [
+                {
+                  'id': 200,
+                  'started_at': '2026-12-26T08:00:00Z',
+                  'ended_at': '2026-12-26T08:25:00Z',
+                  'distance_m': 2100,
+                  'duration_s': 1500,
+                  'steps': 2700,
+                  'calories': 120,
+                  'preview_polyline': '_p~iF~ps|U_ulLnnqC_mqNvxq`@',
+                  'is_valid': true,
+                },
+              ],
+              'meta': {'next_cursor': null, 'has_more': false},
+            });
+          case '/me/sessions':
+            return _json({
+              'data': [
+                {
+                  'id': 4,
+                  'device_name': 'Pixel 9 Pro',
+                  'is_current': true,
+                  'expires_at': '2027-01-25T00:00:00Z',
+                },
+              ],
+            });
+          default:
+            return _json({});
+        }
+      });
+
+      final feed = await RemoteFeedApiRepository(api).getFeed();
+      expect(feed.dataOrNull!.items.single.authorName, 'Maya Miles');
+      expect(feed.dataOrNull!.items.single.authorStreak, 15);
+      expect(feed.dataOrNull!.items.single.commentsCount, 3);
+
+      final comments = await RemoteFeedApiRepository(api).getComments(50);
+      expect(comments.dataOrNull!.items.single.authorName, 'Leo');
+      expect(comments.dataOrNull!.items.single.replies.single.authorName, 'Maya Miles');
+
+      final badges = await RemoteProfileBadgesRepository(api).getBadges();
+      expect(badges.dataOrNull!.single.slug, 'first_10k_day');
+      expect(badges.dataOrNull!.single.progress, 6500);
+      expect(badges.dataOrNull!.single.target, 10000);
+      expect(badges.dataOrNull!.single.isEarned, isFalse);
+
+      final lockedProfile = await RemoteProfileBadgesRepository(api).getPublicProfile(42);
+      expect(lockedProfile.dataOrNull!.isLocked, isTrue);
+      expect(lockedProfile.dataOrNull!.access, PublicProfileAccess.privateLocked);
+
+      final reportRes = await RemoteSocialGraphRepository(api).reportUser(
+        42,
+        reason: 'spam',
+        details: 'Fake steps',
+      );
+      expect(reportRes.isSuccess, isTrue);
+
+      final friendsLb = await RemoteLeaderboardRepository(api).getFriendsLeaderboard();
+      expect(friendsLb.dataOrNull!.single.name, 'Maya Miles');
+      expect(friendsLb.dataOrNull!.single.streak, 15);
+
+      final globalLb = await RemoteLeaderboardRepository(api).getGlobalLeaderboard();
+      expect(globalLb.dataOrNull!.single.isCurrentUser, isTrue);
+
+      final league = await RemoteLeaderboardRepository(api).getCurrentLeague();
+      expect(league.dataOrNull!.tierRank, 3);
+      expect(league.dataOrNull!.promotionZoneCount, 3);
+      expect(league.dataOrNull!.demotionZoneCount, 4);
+      expect(league.dataOrNull!.members.single.rankChange, 1);
+
+      final result = await RemoteLeaderboardRepository(api).getLatestUnseenResult();
+      expect(result.dataOrNull!.outcome, 'promoted');
+      expect(result.dataOrNull!.fromTier, 'Silver');
+      expect(result.dataOrNull!.toTier, 'Gold');
+
+      final cheerGroups = await RemoteCheersNotificationsRepository(api).getReceivedCheerGroups();
+      expect(cheerGroups.dataOrNull!.items.single.cheers.single.senderName, 'Leo');
+
+      final challenge = await RemoteChallengesRepository(api).getChallenge(5);
+      expect(challenge.dataOrNull!.winnerUserId, 9);
+      expect(challenge.dataOrNull!.participants[1].rank, 0);
+      expect(challenge.dataOrNull!.daysBreakdown.single.stepsByUserId[9], 9500);
+
+      final share = await RemoteChallengesRepository(api).getShareLink(5);
+      expect(share.dataOrNull!.webUrl, 'https://stridestreak.app/c/DUEL5');
+
+      final db = UserDatabase.inMemory(userId: 1);
+      addTearDown(db.close);
+      final walks = await RemoteWalksRepository(api: api, db: db).getWalks();
+      expect(walks.dataOrNull!.items.single.routePoints, hasLength(3));
+
+      final sessions = await RemoteSettingsRepository(api).getSessions();
+      expect(sessions.dataOrNull!.single.name, 'Pixel 9 Pro');
+      expect(sessions.dataOrNull!.single.expiresAt, isNotNull);
+    },
+  );
 }

@@ -17,7 +17,7 @@ import '../widgets/invite_share_sheet.dart';
 /// Challenge Detail screen supporting both Head-to-Head (sliding leader crown,
 /// two big avatars, animated progress bars) and Group Challenge (mini leaderboard)
 /// variants, plus fl_chart daily bars, "+500 steps" debug trigger, and invite sheet.
-class ChallengeDetailScreen extends ConsumerWidget {
+class ChallengeDetailScreen extends ConsumerStatefulWidget {
   const ChallengeDetailScreen({
     super.key,
     required this.challengeId,
@@ -26,7 +26,26 @@ class ChallengeDetailScreen extends ConsumerWidget {
   final String challengeId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ChallengeDetailScreen> createState() =>
+      _ChallengeDetailScreenState();
+}
+
+class _ChallengeDetailScreenState extends ConsumerState<ChallengeDetailScreen> {
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(() {
+      if (mounted) {
+        ref
+            .read(challengesControllerProvider.notifier)
+            .loadChallengeDetail(widget.challengeId);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final challengeId = widget.challengeId;
     final colors = context.appColors;
     final textTheme = Theme.of(context).textTheme;
     final challenge = ref

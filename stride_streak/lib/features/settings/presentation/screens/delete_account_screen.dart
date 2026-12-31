@@ -3,9 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/config/app_config.dart';
+import '../../../../core/network/result.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../core/theme/theme.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../auth/presentation/auth_controller.dart';
+import '../../data/settings_repository.dart';
 
 /// Warning screen for permanently deleting the user's account, requiring
 /// password confirmation and a red confirmation button.
@@ -42,6 +46,39 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       _errorText = null;
       _isDeleting = true;
     });
+
+    final config = ref.read(appConfigProvider);
+    final user = ref.read(authControllerProvider).value?.user;
+
+    if (!config.useMocks && user != null) {
+      final res = await ref
+          .read(settingsRepositoryProvider)
+          .deleteAccount(password: password);
+      if (!mounted) return;
+      switch (res) {
+        case Success(data: final message):
+          await ref.read(authControllerProvider.notifier).logout();
+          if (!mounted) return;
+          HapticFeedback.heavyImpact();
+          ScaffoldMessenger.of(context)
+            ..hideCurrentSnackBar()
+            ..showSnackBar(
+              SnackBar(
+                content: Text(message),
+                duration: const Duration(seconds: 3),
+              ),
+            );
+          context.go(AppRoutes.auth);
+          return;
+        case Failure(error: final err):
+          HapticFeedback.heavyImpact();
+          setState(() {
+            _isDeleting = false;
+            _errorText = err.message;
+          });
+          return;
+      }
+    }
 
     await Future<void>.delayed(const Duration(milliseconds: 450));
     if (!mounted) return;

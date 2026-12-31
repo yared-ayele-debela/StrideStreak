@@ -5,6 +5,9 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../../core/config/app_config.dart';
+import '../../../../core/network/result.dart';
+import '../../../auth/presentation/auth_controller.dart';
 import '../../../feed/domain/feed_models.dart';
 import '../../../feed/presentation/providers/feed_controller.dart';
 import '../../data/walk_location_service.dart';
@@ -23,17 +26,76 @@ final walkMapTileProviderFactoryProvider = Provider<TileProvider Function()?>(
   (ref) => null,
 );
 
-/// Stores completed past walks (seeded with realistic mock routes).
+/// Stores completed past walks (loads from `GET /walks` when authenticated,
+/// falls back to mock routes in offline/mock mode).
 class WalkHistoryController extends Notifier<List<WalkSession>> {
+  bool get _useLiveApi {
+    final config = ref.read(appConfigProvider);
+    final user = ref.read(authControllerProvider).value?.user;
+    return !config.useMocks && user != null;
+  }
+
   @override
-  List<WalkSession> build() => seedMockWalkHistory();
+  List<WalkSession> build() {
+    final config = ref.watch(appConfigProvider);
+    final user = ref.watch(authControllerProvider).value?.user;
+    if (!config.useMocks && user != null) {
+      unawaited(_hydrateFromServer());
+      return const <WalkSession>[];
+    }
+    return seedMockWalkHistory();
+  }
+
+  Future<void> _hydrateFromServer() async {
+    final res = await ref.read(walksRepositoryProvider).getWalks();
+    if (!ref.mounted) return;
+    if (res case Success(data: final page)) {
+      final mapped = page.items.map(_mapApiWalk).toList(growable: false);
+      state = mapped;
+    }
+  }
+
+  static WalkSession _mapApiWalk(ApiWalk w) {
+    final points = w.routePoints.asMap().entries.map((e) {
+      final pt = e.value;
+      return WalkPoint(
+        latitude: (pt['lat'] as num?)?.toDouble() ?? kDefaultWalkCenter.latitude,
+        longitude:
+            (pt['lng'] as num?)?.toDouble() ?? kDefaultWalkCenter.longitude,
+        accuracyMeters: (pt['acc'] as num?)?.toDouble() ?? 8.0,
+        timestamp: w.startedAt.toLocal().add(Duration(seconds: e.key * 5)),
+      );
+    }).toList(growable: false);
+
+    return WalkSession(
+      id: w.id.toString(),
+      title: w.title ?? defaultWalkTitleForTime(w.startedAt.toLocal()),
+      startedAt: w.startedAt.toLocal(),
+      endedAt: w.endedAt.toLocal(),
+      duration: Duration(seconds: w.durationSeconds),
+      distanceMeters: w.distanceM.toDouble(),
+      steps: w.steps,
+      calories: w.calories,
+      points: points,
+    );
+  }
 
   void addWalk(WalkSession session) {
     state = [session, ...state];
   }
 
+  void replaceWalkId(String oldId, String newId) {
+    state = state
+        .map((w) => w.id == oldId ? w.copyWith(id: newId) : w)
+        .toList();
+  }
+
   void deleteWalk(String id) {
     state = state.where((w) => w.id != id).toList();
+    final numericId = int.tryParse(id);
+    if (_useLiveApi && numericId != null) {
+      unawaited(ref.read(walksRepositoryProvider).deleteWalk(numericId));
+    }
   }
 
   WalkSession? findById(String id) {
@@ -352,7 +414,7 @@ class WalkRecorderController extends Notifier<WalkRecorderState> {
         )
         .toList(growable: false);
 
-    await ref
+    final uploadRes = await ref
         .read(walksRepositoryProvider)
         .uploadOrQueueWalk(
           localId: finalized.id,
@@ -367,7 +429,29 @@ class WalkRecorderController extends Notifier<WalkRecorderState> {
           },
         );
 
+    int? serverWalkId;
+    if (uploadRes case Success(data: final uploaded) when uploaded.id > 0) {
+      serverWalkId = uploaded.id;
+      ref
+          .read(walkHistoryProvider.notifier)
+          .replaceWalkId(finalized.id, uploaded.id.toString());
+    }
+
     if (postToFeed) {
+      final caption =
+          'Logged ${finalized.distanceKm.toStringAsFixed(2)} km in ${finalized.formattedDuration} (${finalized.formattedPace} /km)!';
+      final useLiveApi =
+          !ref.read(appConfigProvider).useMocks &&
+          ref.read(authControllerProvider).value?.user != null;
+      if (useLiveApi && serverWalkId != null) {
+        await ref.read(walksRepositoryProvider).postWalkToFeed(
+              serverWalkId,
+              caption: caption,
+              visibility: visibility == PostVisibility.public
+                  ? 'public'
+                  : 'followers',
+            );
+      }
       ref
           .read(feedControllerProvider.notifier)
           .createWalkPost(
@@ -375,8 +459,7 @@ class WalkRecorderController extends Notifier<WalkRecorderState> {
             distanceKm: finalized.distanceKm,
             durationMinutes: finalized.duration.inMinutes.clamp(1, 999),
             steps: finalized.steps,
-            caption:
-                'Logged ${finalized.distanceKm.toStringAsFixed(2)} km in ${finalized.formattedDuration} (${finalized.formattedPace} /km)!',
+            caption: caption,
             visibility: visibility,
           );
     }

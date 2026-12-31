@@ -1,11 +1,81 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/config/app_config.dart';
 import '../../../../core/mock/mock_data.dart';
+import '../../../../core/network/result.dart';
+import '../../../auth/presentation/auth_controller.dart';
+import '../../../cheers/data/cheers_notifications_repository.dart';
 import '../../domain/notification_models.dart';
 
 class NotificationsController extends Notifier<List<AppNotificationItem>> {
+  bool get _useLiveApi {
+    final config = ref.read(appConfigProvider);
+    final user = ref.read(authControllerProvider).value?.user;
+    return !config.useMocks && user != null;
+  }
+
   @override
-  List<AppNotificationItem> build() => _seedItems();
+  List<AppNotificationItem> build() {
+    final config = ref.watch(appConfigProvider);
+    final user = ref.watch(authControllerProvider).value?.user;
+    if (!config.useMocks && user != null) {
+      unawaited(_hydrateFromServer());
+      return const <AppNotificationItem>[];
+    }
+    return _seedItems();
+  }
+
+  Future<void> _hydrateFromServer() async {
+    final res = await ref
+        .read(cheersNotificationsRepositoryProvider)
+        .getNotifications();
+    if (!ref.mounted) return;
+    if (res case Success(data: final page)) {
+      state = page.items.map(_mapApiItem).toList(growable: false);
+    }
+  }
+
+  static AppNotificationItem _mapApiItem(ApiNotificationItem item) {
+    final type = switch (item.type) {
+      'new_follower' || 'follower' => AppNotificationType.newFollower,
+      'follow_request' ||
+      'follow_request_accepted' ||
+      'request_accepted' =>
+        AppNotificationType.followRequest,
+      'like' || 'cheer' => AppNotificationType.like,
+      'comment' || 'reply' => AppNotificationType.comment,
+      'challenge_invite' ||
+      'challenge_accepted' ||
+      'challenge_completed' ||
+      'challenge_result' =>
+        AppNotificationType.challengeInvite,
+      'league_result' => AppNotificationType.leagueResult,
+      'badge_earned' || 'goal_reached' => AppNotificationType.badgeEarned,
+      _ => AppNotificationType.streakAtRisk,
+    };
+
+    final group = item.section == 'today'
+        ? NotificationTimeGroup.today
+        : NotificationTimeGroup.thisWeek;
+
+    final actor = item.actorName ?? item.actorUsername ?? item.title;
+    final initial = actor.isNotEmpty ? actor[0].toUpperCase() : '!';
+    final accentIdx = (item.actorId ?? item.id) % FriendAccent.values.length;
+
+    return AppNotificationItem(
+      id: item.id.toString(),
+      type: type,
+      title: item.title,
+      body: item.body,
+      actorInitial: initial,
+      actorAccent: FriendAccent.values[accentIdx],
+      createdAt: (item.createdAt ?? DateTime.now().toUtc()).toLocal(),
+      group: group,
+      isRead: item.isRead,
+    );
+  }
 
   List<AppNotificationItem> _seedItems() {
     final now = DateTime.now();
@@ -101,10 +171,38 @@ class NotificationsController extends Notifier<List<AppNotificationItem>> {
     state = state
         .map((item) => item.id == id ? item.copyWith(isRead: true) : item)
         .toList();
+    final numericId = int.tryParse(id);
+    if (_useLiveApi && numericId != null) {
+      unawaited(
+        ref
+            .read(cheersNotificationsRepositoryProvider)
+            .markNotificationRead(numericId),
+      );
+    }
+  }
+
+  void markAllRead() {
+    state = state.map((item) => item.copyWith(isRead: true)).toList();
+    if (_useLiveApi) {
+      unawaited(
+        ref
+            .read(cheersNotificationsRepositoryProvider)
+            .markAllNotificationsRead(),
+      );
+      ref.read(unreadCountsProvider.notifier).clearNotifications();
+    }
   }
 
   void dismiss(String id) {
     state = state.where((item) => item.id != id).toList();
+    final numericId = int.tryParse(id);
+    if (_useLiveApi && numericId != null) {
+      unawaited(
+        ref
+            .read(cheersNotificationsRepositoryProvider)
+            .deleteNotification(numericId),
+      );
+    }
   }
 
   void restore(int index, AppNotificationItem item) {
@@ -114,7 +212,17 @@ class NotificationsController extends Notifier<List<AppNotificationItem>> {
     state = next;
   }
 
-  void clearAll() => state = const [];
+  void clearAll() {
+    state = const [];
+    if (_useLiveApi) {
+      unawaited(
+        ref
+            .read(cheersNotificationsRepositoryProvider)
+            .markAllNotificationsRead(),
+      );
+      ref.read(unreadCountsProvider.notifier).clearNotifications();
+    }
+  }
 
   void restoreSamples() => state = _seedItems();
 

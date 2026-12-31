@@ -186,11 +186,17 @@ class LeaderboardService
             },
         );
 
-        // Exclude blocked users from the viewer's rendered top-100 slice.
+        // Exclude blocked users from the viewer's rendered top-100 slice and annotate is_me.
         $blockedLookup = array_flip($this->blockService->blockedUserIdsFor($viewer));
-        $visibleEntries = array_values(array_filter(
-            $topEntries,
-            fn (array $entry): bool => ! isset($blockedLookup[$entry['user']['id']]),
+        $visibleEntries = array_values(array_map(
+            fn (array $entry): array => [
+                ...$entry,
+                'is_me' => $entry['user']['id'] === $viewer->id,
+            ],
+            array_filter(
+                $topEntries,
+                fn (array $entry): bool => ! isset($blockedLookup[$entry['user']['id']]),
+            ),
         ));
 
         // Compute viewer's own validated steps and global rank.

@@ -140,6 +140,7 @@ class HomeController extends Notifier<HomeDashboardData> {
     int? freezesAvailable,
     List<WeekDayProgress>? weekDays,
     DailyChallenge? todayChallenge,
+    List<WalkingFriend>? friendsWalkingNow,
     String? errorMessage,
   }) {
     return HomeDashboardData(
@@ -157,7 +158,7 @@ class HomeController extends Notifier<HomeDashboardData> {
       maxFreezes: current.maxFreezes,
       weekDays: weekDays ?? current.weekDays,
       todayChallenge: todayChallenge ?? current.todayChallenge,
-      friendsWalkingNow: current.friendsWalkingNow,
+      friendsWalkingNow: friendsWalkingNow ?? current.friendsWalkingNow,
       freezeHistory: current.freezeHistory,
       nextMilestone: current.nextMilestone,
       errorMessage: errorMessage ?? current.errorMessage,
@@ -279,6 +280,20 @@ class HomeController extends Notifier<HomeDashboardData> {
             }).toList(growable: false);
           }();
 
+    final friendsWalkingNow = dto.friendsWalkingNow.asMap().entries.map((e) {
+      final f = e.value;
+      final id = (f['user_id'] ?? f['id'] ?? e.key).toString();
+      final name = (f['name'] ?? f['username'] ?? 'Walker').toString();
+      return WalkingFriend(
+        id: id,
+        name: name,
+        initial: name.isNotEmpty ? name[0].toUpperCase() : 'W',
+        stepsToday: (f['today_steps'] as num?)?.toInt() ?? 0,
+        isWalkingNow: true,
+        accent: FriendAccent.values[e.key % FriendAccent.values.length],
+      );
+    }).toList(growable: false);
+
     state = _cloneDashboard(
       current,
       viewState: viewState,
@@ -292,6 +307,7 @@ class HomeController extends Notifier<HomeDashboardData> {
       activeMinutes: dto.activeMinutes,
       weeklySteps: weeklyTotal,
       weekDays: weekDays,
+      friendsWalkingNow: friendsWalkingNow,
       todayChallenge: dto.activeChallengeTitle != null
           ? DailyChallenge(
               title: dto.activeChallengeTitle!,
@@ -303,7 +319,14 @@ class HomeController extends Notifier<HomeDashboardData> {
               unitLabel: 'steps',
               rewardXp: 50,
             )
-          : current.todayChallenge,
+          : DailyChallenge(
+              title: 'Daily Step Goal',
+              subtitle: 'Hit your daily target to keep your streak alive',
+              currentValue: dto.steps,
+              targetValue: dto.goal > 0 ? dto.goal : 8000,
+              unitLabel: 'steps',
+              rewardXp: 50,
+            ),
     );
   }
 

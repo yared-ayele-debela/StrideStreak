@@ -3,10 +3,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/config/app_config.dart';
 import '../../../../core/mock/mock_data.dart';
+import '../../../../core/network/result.dart';
 import '../../../../core/router/app_routes.dart';
 import '../../../../core/theme/theme.dart';
 import '../../../../core/widgets/widgets.dart';
+import '../../../auth/presentation/auth_controller.dart';
 import '../../../profile_setup/presentation/profile_setup_controller.dart';
 import '../providers/settings_controller.dart';
 
@@ -22,9 +25,13 @@ class AccountSettingsScreen extends ConsumerWidget {
     final (profileUsername, profileAvatarBytes) = ref.watch(
       profileSetupProvider.select((p) => (p.username, p.avatarBytes)),
     );
-    final email = ref.watch(
+    final authUser = ref.watch(authControllerProvider).value?.user;
+    final settingsEmail = ref.watch(
       settingsControllerProvider.select((s) => s.email),
     );
+    final email = (authUser != null && authUser.email.isNotEmpty)
+        ? authUser.email
+        : settingsEmail;
 
     final username = profileUsername.trim().isEmpty
         ? MockData.defaultUsername
@@ -52,6 +59,7 @@ class AccountSettingsScreen extends ConsumerWidget {
                           AvatarView(
                             size: AppSizes.avatarMd,
                             imageBytes: profileAvatarBytes,
+                            imageUrl: authUser?.avatarUrl,
                             username: username,
                           ),
                           const SizedBox(width: AppSpacing.md),
@@ -118,17 +126,24 @@ class AccountSettingsScreen extends ConsumerWidget {
                             Icons.chevron_right_rounded,
                             color: colors.textMuted,
                           ),
-                          onTap: () {
+                          onTap: () async {
                             HapticFeedback.selectionClick();
+                            final config = ref.read(appConfigProvider);
+                            String message =
+                                'Password reset email sent to $email';
+                            if (!config.useMocks && authUser != null) {
+                              final res = await ref
+                                  .read(authControllerProvider.notifier)
+                                  .forgotPassword(email: email);
+                              message = switch (res) {
+                                Success(data: final msg) => msg,
+                                Failure(error: final err) => err.message,
+                              };
+                            }
+                            if (!context.mounted) return;
                             ScaffoldMessenger.of(context)
                               ..hideCurrentSnackBar()
-                              ..showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Password reset email sent to $email',
-                                  ),
-                                ),
-                              );
+                              ..showSnackBar(SnackBar(content: Text(message)));
                           },
                         ),
                       ],

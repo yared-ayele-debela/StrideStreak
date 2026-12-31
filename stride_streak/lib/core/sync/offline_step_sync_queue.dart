@@ -144,8 +144,10 @@ class OfflineStepSyncQueue {
       if (token == null || token.isEmpty) {
         throw StateError('No auth token available for step sync.');
       }
+      final base = dio.options.baseUrl.replaceAll(RegExp(r'/+$'), '');
+      final path = base.endsWith('/api/v1') ? '/steps/sync' : '/api/v1/steps/sync';
       await dio.post<void>(
-        '/api/v1/steps/sync',
+        path,
         data: payload.toApiJson(),
         options: Options(
           headers: {

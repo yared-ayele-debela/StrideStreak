@@ -51,10 +51,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       emailError = 'Enter a valid email address';
     }
 
+    final isSignUp = ref.read(authFormControllerProvider).mode == AuthMode.signUp;
+    final minPasswordLen = isSignUp ? 8 : 6;
     if (password.isEmpty) {
       passwordError = 'Enter your password';
-    } else if (password.length < 6) {
-      passwordError = 'Password must be at least 6 characters';
+    } else if (password.length < minPasswordLen) {
+      passwordError = 'Password must be at least $minPasswordLen characters';
     }
 
     setState(() {
@@ -218,7 +220,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           focusNode: _passwordFocus,
                           label: 'Password',
                           hint: isSignUp
-                              ? 'At least 6 characters'
+                              ? 'At least 8 characters'
                               : 'Enter your password',
                           prefixIcon: Icons.lock_outline_rounded,
                           obscureText: true,

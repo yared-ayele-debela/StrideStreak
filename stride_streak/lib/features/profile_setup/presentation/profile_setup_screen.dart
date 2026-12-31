@@ -187,15 +187,15 @@ class _ProfileSetupScreenState extends ConsumerState<ProfileSetupScreen> {
       );
       if (picked == null) return;
       final rawBytes = await picked.readAsBytes();
-      final bytes = await AvatarCompressor.compress(rawBytes);
+      final previewBytes = await AvatarCompressor.compress(rawBytes);
       if (!mounted) return;
       HapticFeedback.mediumImpact();
-      ref.read(profileSetupProvider.notifier).setAvatarBytes(bytes);
+      ref.read(profileSetupProvider.notifier).setAvatarBytes(previewBytes);
 
       if (ref.read(authControllerProvider).value?.user != null) {
         setState(() => _avatarUploadProgress = 0.05);
         final res = await ref.read(authControllerProvider.notifier).uploadAvatar(
-              rawBytes: bytes,
+              rawBytes: rawBytes,
               onProgress: (p) {
                 if (mounted) setState(() => _avatarUploadProgress = p);
               },

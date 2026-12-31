@@ -1,9 +1,14 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/config/app_config.dart';
 import '../../../../core/mock/mock_data.dart';
+import '../../../../core/network/result.dart';
+import '../../../auth/presentation/auth_controller.dart';
+import '../../data/leaderboard_repository.dart';
 import '../../domain/leaderboard_models.dart';
 
 @immutable
@@ -16,6 +21,10 @@ class LeaderboardState {
     required this.globalEntries,
     required this.shuffleGeneration,
     required this.weekEndsAt,
+    this.serverFriendsEntries,
+    this.unseenResult,
+    this.promotionZoneSize = 5,
+    this.demotionZoneSize = 5,
   });
 
   final LeaderboardTab activeTab;
@@ -23,10 +32,17 @@ class LeaderboardState {
   final LeagueTier currentTier;
   final List<LeaderboardEntry> leagueEntries;
   final List<LeaderboardEntry> globalEntries;
+  final List<LeaderboardEntry>? serverFriendsEntries;
+  final ApiLeagueResult? unseenResult;
+  final int promotionZoneSize;
+  final int demotionZoneSize;
   final int shuffleGeneration;
   final DateTime weekEndsAt;
 
   List<LeaderboardEntry> get friendsEntries {
+    if (serverFriendsEntries != null) {
+      return serverFriendsEntries!;
+    }
     final filtered = leagueEntries
         .where((e) => e.isFriend || e.isMe)
         .toList();
@@ -60,6 +76,11 @@ class LeaderboardState {
     LeagueTier? currentTier,
     List<LeaderboardEntry>? leagueEntries,
     List<LeaderboardEntry>? globalEntries,
+    List<LeaderboardEntry>? serverFriendsEntries,
+    ApiLeagueResult? unseenResult,
+    bool clearUnseenResult = false,
+    int? promotionZoneSize,
+    int? demotionZoneSize,
     int? shuffleGeneration,
     DateTime? weekEndsAt,
   }) {
@@ -69,6 +90,11 @@ class LeaderboardState {
       currentTier: currentTier ?? this.currentTier,
       leagueEntries: leagueEntries ?? this.leagueEntries,
       globalEntries: globalEntries ?? this.globalEntries,
+      serverFriendsEntries: serverFriendsEntries ?? this.serverFriendsEntries,
+      unseenResult:
+          clearUnseenResult ? null : (unseenResult ?? this.unseenResult),
+      promotionZoneSize: promotionZoneSize ?? this.promotionZoneSize,
+      demotionZoneSize: demotionZoneSize ?? this.demotionZoneSize,
       shuffleGeneration: shuffleGeneration ?? this.shuffleGeneration,
       weekEndsAt: weekEndsAt ?? this.weekEndsAt,
     );
@@ -78,8 +104,30 @@ class LeaderboardState {
 class LeaderboardController extends Notifier<LeaderboardState> {
   final math.Random _random = math.Random(42);
 
+  bool get _useLiveApi {
+    final config = ref.read(appConfigProvider);
+    final user = ref.read(authControllerProvider).value?.user;
+    return !config.useMocks && user != null;
+  }
+
   @override
   LeaderboardState build() {
+    final config = ref.watch(appConfigProvider);
+    final user = ref.watch(authControllerProvider).value?.user;
+    if (!config.useMocks && user != null) {
+      unawaited(_hydrateFromServer(user.id));
+      return LeaderboardState(
+        activeTab: LeaderboardTab.league,
+        viewMode: LeaderboardViewMode.loading,
+        currentTier: LeagueTier.bronze,
+        leagueEntries: const <LeaderboardEntry>[],
+        globalEntries: const <LeaderboardEntry>[],
+        serverFriendsEntries: const <LeaderboardEntry>[],
+        shuffleGeneration: 0,
+        weekEndsAt: DateTime.now().add(const Duration(days: 3)),
+      );
+    }
+
     return LeaderboardState(
       activeTab: LeaderboardTab.league,
       viewMode: LeaderboardViewMode.normal,
@@ -91,6 +139,89 @@ class LeaderboardController extends Notifier<LeaderboardState> {
         const Duration(days: 2, hours: 14, minutes: 35, seconds: 18),
       ),
     );
+  }
+
+  Future<void> _hydrateFromServer(int currentUserId) async {
+    final repo = ref.read(leaderboardRepositoryProvider);
+
+    final leagueRes = await repo.getCurrentLeague();
+    final friendsRes = await repo.getFriendsLeaderboard();
+    final globalRes = await repo.getGlobalLeaderboard();
+    final resultRes = await repo.getLatestUnseenResult();
+
+    if (!ref.mounted) return;
+
+    var tier = state.currentTier;
+    var weekEndsAt = state.weekEndsAt;
+    var leagueEntries = state.leagueEntries;
+    var promoSize = state.promotionZoneSize;
+    var demoSize = state.demotionZoneSize;
+
+    if (leagueRes case Success(data: final league)) {
+      tier = _parseTier(league.tierName);
+      if (league.timeLeftSeconds > 0) {
+        weekEndsAt = DateTime.now().add(
+          Duration(seconds: league.timeLeftSeconds),
+        );
+      }
+      promoSize = league.promotionZoneCount;
+      demoSize = league.demotionZoneCount;
+      leagueEntries = league.members
+          .map((m) => _mapApiMember(m, currentUserId: currentUserId))
+          .toList(growable: false);
+    }
+
+    final friendsEntries = switch (friendsRes) {
+      Success(data: final list) => list
+          .map(
+            (m) => _mapApiMember(
+              m,
+              currentUserId: currentUserId,
+              isFriend: true,
+            ),
+          )
+          .toList(growable: false),
+      Failure() => state.serverFriendsEntries ?? const <LeaderboardEntry>[],
+    };
+
+    final globalEntries = switch (globalRes) {
+      Success(data: final list) => list
+          .map((m) => _mapApiMember(m, currentUserId: currentUserId))
+          .toList(growable: false),
+      Failure() => state.globalEntries,
+    };
+
+    final unseenResult = switch (resultRes) {
+      Success(data: final r) => r,
+      Failure() => null,
+    };
+
+    final hasAny =
+        leagueEntries.isNotEmpty ||
+        friendsEntries.isNotEmpty ||
+        globalEntries.isNotEmpty;
+
+    state = state.copyWith(
+      viewMode: hasAny ? LeaderboardViewMode.normal : LeaderboardViewMode.empty,
+      currentTier: tier,
+      weekEndsAt: weekEndsAt,
+      leagueEntries: leagueEntries,
+      serverFriendsEntries: friendsEntries,
+      globalEntries: globalEntries,
+      unseenResult: unseenResult,
+      promotionZoneSize: promoSize,
+      demotionZoneSize: demoSize,
+    );
+  }
+
+  Future<void> markLatestResultSeen() async {
+    final result = state.unseenResult;
+    state = state.copyWith(clearUnseenResult: true);
+    if (_useLiveApi && result != null && result.leagueMemberId > 0) {
+      await ref
+          .read(leaderboardRepositoryProvider)
+          .markResultSeen(result.leagueMemberId);
+    }
   }
 
   void selectTab(LeaderboardTab tab) {
@@ -116,6 +247,42 @@ class LeaderboardController extends Notifier<LeaderboardState> {
       globalEntries: nextGlobal,
       shuffleGeneration: state.shuffleGeneration + 1,
       viewMode: LeaderboardViewMode.normal,
+    );
+  }
+
+  static LeagueTier _parseTier(String raw) {
+    return switch (raw.trim().toLowerCase()) {
+      'silver' || 'silver league' => LeagueTier.silver,
+      'gold' || 'gold league' => LeagueTier.gold,
+      'platinum' || 'platinum league' => LeagueTier.platinum,
+      'diamond' || 'diamond league' => LeagueTier.diamond,
+      _ => LeagueTier.bronze,
+    };
+  }
+
+  static LeaderboardEntry _mapApiMember(
+    ApiLeagueMember m, {
+    required int currentUserId,
+    bool isFriend = false,
+  }) {
+    final isMe = m.isCurrentUser || m.userId == currentUserId;
+    final displayName = isMe
+        ? (m.name.isNotEmpty ? '${m.name} (You)' : 'You')
+        : (m.name.isNotEmpty ? m.name : (m.username ?? 'Walker'));
+    final rank = m.rank > 0 ? m.rank : 1;
+    // rankChange = prevRank - rank => prevRank = rank + rankChange
+    final prevRank = (rank + m.rankChange).clamp(1, 100000);
+    return LeaderboardEntry(
+      id: m.userId.toString(),
+      username: displayName,
+      initial: displayName.isNotEmpty ? displayName[0].toUpperCase() : 'W',
+      accent: FriendAccent.values[m.userId % FriendAccent.values.length],
+      weeklySteps: m.weeklySteps,
+      rank: rank,
+      previousRank: prevRank,
+      streakDays: m.streak,
+      isMe: isMe,
+      isFriend: isFriend,
     );
   }
 

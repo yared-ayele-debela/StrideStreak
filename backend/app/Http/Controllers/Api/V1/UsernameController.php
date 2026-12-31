@@ -15,7 +15,7 @@ class UsernameController extends Controller
     ): JsonResponse {
         $result = $service->check(
             rawUsername: (string) $request->validated('username'),
-            ignoreUserId: $request->user()?->id,
+            ignoreUserId: $request->user('sanctum')?->id ?? $request->user()?->id,
         );
 
         return response()->json([

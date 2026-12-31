@@ -542,6 +542,16 @@ class LeagueService
         $redisOrderedUserIds = $this->readRedisRankingUserIds($league->id);
 
         if ($redisOrderedUserIds !== null && $redisOrderedUserIds !== []) {
+            $eligibleCount = LeagueMember::query()
+                ->where('league_id', $league->id)
+                ->whereHas('user', fn ($q) => $q->where('leaderboard_excluded', false))
+                ->count();
+            if (count($redisOrderedUserIds) < $eligibleCount) {
+                $redisOrderedUserIds = null;
+            }
+        }
+
+        if ($redisOrderedUserIds !== null && $redisOrderedUserIds !== []) {
             $fetchIds = $viewer->leaderboard_excluded
                 ? array_values(array_unique([...$redisOrderedUserIds, $viewer->id]))
                 : $redisOrderedUserIds;
